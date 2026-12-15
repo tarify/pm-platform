@@ -11,7 +11,7 @@
  * `node:http` token endpoint, the `.pm/project.json` pointer and the
  * connection manager.
  */
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -90,11 +90,24 @@ assert(!secret.stderr.includes("uat-e2e-secret"), "secret was echoed to stderr")
 
 // 4. pm mcp: a real stdio session answers initialize with a protocol frame;
 // stdout contains only JSON-RPC frames, never diagnostics.
+// Keep the session independent of any real developer credentials: initialize
+// still requires a valid connection, while tools/list stays local.
+const mcpEnv = {
+  ...Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !/^PM_/iu.test(key)),
+  ),
+  PM_CONNECTION_FILE: join(
+    tmpdir(),
+    `pm-cli-e2e-missing-${randomUUID()}.json`,
+  ),
+  PM_SERVER_URL: "http://127.0.0.1:3000",
+  PM_AGENT_BEARER: `agt-e2e_${"a".repeat(40)}`,
+};
 const initialize = frame(1, "initialize", {
   protocolVersion: "2025-06-18",
   clientInfo: { name: "cli-e2e", version: "1" },
 });
-const mcp = await run(["mcp"], initialize);
+const mcp = await run(["mcp"], initialize, mcpEnv);
 assert(mcp.code === 0, `pm mcp exit was ${mcp.code}`);
 assert(mcp.stderr === "", `pm mcp wrote diagnostics to stderr: ${mcp.stderr}`);
 const frames = mcp.stdout.trim().split("\n").filter((line) => line.length > 0);
@@ -109,6 +122,10 @@ for (const frame of frames) {
 assert(answer !== null, "pm mcp did not answer initialize");
 assert(answer.result.protocolVersion === "2025-06-18", "wrong MCP protocol version");
 assert(typeof answer.result.instructions === "string", "initialize result has no instructions");
+assert(
+  answer.result._meta?.["pm-platform"]?.connectionMode === "agent-credential",
+  "pm mcp did not use the isolated agent credential",
+);
 
 // 5. pm mcp answers tools/list in the same real stdio session: the shared tool
 // catalogue is served locally, so a new host discovers all pm_* tools without
@@ -120,6 +137,7 @@ const listing = await run(
     clientInfo: { name: "cli-e2e", version: "1" },
   }) +
     frame(2, "tools/list", {}),
+  mcpEnv,
 );
 assert(listing.code === 0, `pm mcp tools/list exit was ${listing.code}`);
 assert(listing.stderr === "", `pm mcp tools/list wrote to stderr: ${listing.stderr}`);
