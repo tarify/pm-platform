@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "@pm-platform/mcp-host": [
+        "../mcp-host/src/index.ts"
+      ],
+      "@pm-platform/local-config": [
+        "../local-config/src/index.ts"
+      ]
+    },
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "src/**/*.ts"
+  ]
+}

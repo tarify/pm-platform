@@ -1,0 +1,31 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "@pm-platform/local-config": [
+        "../../packages/local-config/src/index.ts"
+      ],
+      "@pm-platform/local-workspaces": [
+        "../../packages/local-workspaces/src/index.ts"
+      ],
+      "@pm-platform/local-service": [
+        "../../packages/local-service/src/index.ts"
+      ],
+      "@pm-platform/mcp-host": [
+        "../../packages/mcp-host/src/index.ts"
+      ],
+      "@pm-platform/plugin-settings": [
+        "../../packages/plugin-settings/src/index.ts"
+      ],
+      "@pm-platform/sdk": [
+        "../../packages/sdk/src/index.ts"
+      ]
+    },
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "src/**/*.ts"
+  ]
+}

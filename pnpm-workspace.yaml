@@ -1,0 +1,18 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+  - "plugins/*"
+  - "tests/*"
+engineStrict: true
+linkWorkspacePackages: false
+autoInstallPeers: false
+strictPeerDependencies: true
+saveExact: true
+verifyDepsBeforeRun: false
+registry: "https://registry.npmjs.org/"
+# pnpm 11 added this exact exception during the reviewed install because Vite 8.4.1 was newer than the default one-day minimum release age.
+minimumReleaseAgeExclude:
+  - vite@8.4.1
+# Reviewed dependency build scripts: esbuild is the only allowed build script.
+allowBuilds:
+  esbuild: true

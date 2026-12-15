@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "@pm-platform/core": [
+        "../core/src/index.ts"
+      ]
+    },
+    "types": []
+  },
+  "include": [
+    "src/**/*.ts"
+  ]
+}

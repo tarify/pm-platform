@@ -1,0 +1,32 @@
+{
+  "name": "@pm-platform/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "engines": {
+    "node": "^22.13.0 || ^24.0.0 || >=26.0.0"
+  },
+  "scripts": {
+    "build": "tsc -b tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start:local": "node dist/local-production-main.js",
+    "migrate:local": "node dist/local-production-main.js --migrate",
+    "start:local:mcp": "node dist/local-production-main.js --stdio"
+  },
+  "dependencies": {
+    "@pm-platform/core": "workspace:*",
+    "@pm-platform/storage": "workspace:*",
+    "@pm-platform/embedded-pg": "workspace:*",
+    "@pm-platform/mcp": "workspace:*",
+    "@pm-platform/ai": "workspace:*"
+  }
+}

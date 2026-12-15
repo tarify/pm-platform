@@ -1,0 +1,28 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "@pm-platform/core": [
+        "../../packages/core/src/index.ts"
+      ],
+      "@pm-platform/embedded-pg": [
+        "../../packages/embedded-pg/src/index.ts"
+      ],
+      "@pm-platform/storage": [
+        "../../packages/storage/src/index.ts"
+      ],
+      "@pm-platform/mcp": [
+        "../../packages/mcp/src/index.ts"
+      ],
+      "@pm-platform/ai": [
+        "../../packages/ai/src/index.ts"
+      ]
+    },
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "src/**/*.ts"
+  ]
+}

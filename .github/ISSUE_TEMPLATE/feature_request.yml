@@ -1,0 +1,26 @@
+name: 功能建议
+description: 讨论新功能、公共契约或开发体验改进
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用场景
+      description: 需要解决什么问题？当前流程有什么限制？
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建议方案
+      description: 说明期望行为、涉及的公共 API 和兼容性影响。
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收场景
+      description: 列出可以验证该功能完成的实际场景。
+    validations:
+      required: true

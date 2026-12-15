@@ -1,0 +1,27 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "composite": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "tsBuildInfoFile": ".tsbuildinfo",
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true
+  },
+  "include": [
+    "src/**/*.ts"
+  ],
+  "references": [
+    {
+      "path": "../local-config/tsconfig.build.json"
+    },
+    {
+      "path": "../mcp-host/tsconfig.build.json"
+    }
+  ],
+  "exclude": [
+    "src/**/*.test.ts"
+  ]
+}

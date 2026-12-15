@@ -1,0 +1,35 @@
+name: 缺陷报告
+description: 报告可复现的缺陷或异常行为
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请使用脱敏信息。安全漏洞请通过 Security Advisories 私密报告。
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 预期行为与实际行为是什么？
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: 复现步骤
+      description: 提供最小步骤、示例输入和相关公共 API 或命令。
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 运行环境
+      description: 版本、Node/pnpm、操作系统、Solo 或团队模式。
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 脱敏日志
+      description: 不要包含凭据、连接串、真实用户数据或数据库转储。

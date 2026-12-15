@@ -1,0 +1,1 @@
+migration、并发 revision 冲突、核心流程、MCP、重启持久性与旧快照导入已用真实 PostgreSQL 验证，历史结果见 PM Release 记录。schema 版本以 `src/schema.ts` 的 `SCHEMA_VERSION` 为准；多实例、故障转移和公网部署仍未验证。普通集成测试使用 PGlite 临时文件目录，单连接事务在测试 Adapter 中串行化。

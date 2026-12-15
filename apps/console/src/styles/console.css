@@ -1,0 +1,9068 @@
+/* ==========================================================================
+   PM Platform Console — design system (Console)
+   Light, high-density. Class prefix `cx-` keeps this layer independent from
+   the legacy view stylesheet that is still linked for unmigrated views.
+   ========================================================================== */
+
+:root {
+  --cx-bg: #fafaf9;
+  --cx-surface: #ffffff;
+  --cx-surface-2: #f5f5f4;
+  --cx-surface-3: #efeeec;
+  --cx-line: #e7e5e4;
+  --cx-line-2: #d6d3d1;
+  --cx-text: #1c1917;
+  --cx-text-2: #57534e;
+  --cx-text-3: #78716c;
+  --cx-accent: #4f46e5;
+  --cx-accent-2: #6366f1;
+  --cx-accent-soft: #eef2ff;
+  --cx-accent-line: #c7d2fe;
+  --cx-ok: #0f766e;
+  --cx-ok-soft: #ccfbf1;
+  --cx-warn: #b45309;
+  --cx-warn-soft: #fef3c7;
+  --cx-danger: #be123c;
+  --cx-danger-soft: #ffe4e6;
+  --cx-info: #0369a1;
+  --cx-info-soft: #e0f2fe;
+  --cx-radius: 8px;
+  --cx-radius-lg: 12px;
+  --cx-radius-xl: 20px;
+  --cx-shadow-1: 0 1px 2px rgb(28 25 23 / 6%), 0 1px 1px rgb(28 25 23 / 4%);
+  --cx-shadow-2: 0 6px 18px -10px rgb(28 25 23 / 22%);
+  --cx-shadow-3: 0 18px 40px -24px rgb(28 25 23 / 34%);
+  --cx-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --cx-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+html,
+body {
+  background: var(--cx-bg);
+}
+
+/* 文档是唯一滚动容器；始终预留滚动条槽位，页面在有无滚动条之间切换时
+   内容宽度不再变化（切换里程碑、打开工作项详情都会改变页面高度）。 */
+html {
+  scrollbar-gutter: stable;
+}
+
+body {
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    "PingFang SC",
+    "Hiragino Sans GB",
+    "Microsoft YaHei",
+    sans-serif;
+}
+
+.cx-root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  color: var(--cx-text);
+  background: var(--cx-bg);
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  /* Height the bottom tab bar occupies once it becomes visible; the mobile
+     block below raises it, and every "keep the last row reachable" padding is
+     derived from it so the two can never disagree. */
+  --cx-tabbar-h: 0px;
+}
+
+.cx-root *,
+.cx-root *::before,
+.cx-root *::after {
+  box-sizing: border-box;
+}
+
+/* 重置只作用于 React 自有容器：`:where()` 让特异性归零，组件类（如.cx-btn）仍然优先，
+   仍在旧 styles.css 下的 .cx-legacy 视图也不受影响。 */
+:where(.cx-rail, .cx-topbar, .cx-tabbar, .cx-connect, .cx-overlay, .cx-sheet)
+  button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border: 0;
+  background: none;
+  padding: 0;
+}
+
+:where(.cx-rail, .cx-topbar, .cx-tabbar, .cx-connect, .cx-overlay, .cx-sheet)
+  :where(h1, h2, h3, p, ul, ol) {
+  margin: 0;
+  padding: 0;
+}
+
+:where(.cx-rail, .cx-topbar, .cx-tabbar, .cx-connect, .cx-overlay, .cx-sheet)
+  :where(ul, ol) {
+  list-style: none;
+}
+
+.cx-root :focus-visible {
+  outline: 2px solid var(--cx-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.cx-mono {
+  font-family: var(--cx-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.cx-muted {
+  color: var(--cx-text-3);
+}
+
+.cx-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Primitives ---------------------------------------------------------------- */
+
+.cx-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--cx-line-2);
+  border-radius: 6px;
+  background: var(--cx-surface);
+  color: var(--cx-text);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.cx-btn:hover:not(:disabled) {
+  background: var(--cx-surface-2);
+}
+
+.cx-btn--primary {
+  background: var(--cx-accent);
+  border-color: var(--cx-accent);
+  color: #fff;
+}
+
+.cx-btn--primary:hover:not(:disabled) {
+  background: #4338ca;
+}
+
+.cx-btn--ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--cx-text-2);
+}
+
+.cx-btn--ghost:hover:not(:disabled) {
+  background: var(--cx-surface-2);
+  color: var(--cx-text);
+}
+
+.cx-btn--sm {
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+.cx-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cx-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.cx-badge__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentcolor;
+}
+
+.cx-badge--ok {
+  color: var(--cx-ok);
+  background: var(--cx-ok-soft);
+}
+
+.cx-badge--warn {
+  color: var(--cx-warn);
+  background: var(--cx-warn-soft);
+}
+
+.cx-badge--danger {
+  color: var(--cx-danger);
+  background: var(--cx-danger-soft);
+}
+
+.cx-badge--info {
+  color: var(--cx-info);
+  background: var(--cx-info-soft);
+}
+
+.cx-badge--accent {
+  color: var(--cx-accent);
+  background: var(--cx-accent-soft);
+}
+
+.cx-badge--mute {
+  color: var(--cx-text-3);
+  background: var(--cx-surface-2);
+}
+
+.cx-card {
+  background: var(--cx-surface);
+  border: 1px solid var(--cx-line);
+  border-radius: var(--cx-radius-lg);
+}
+
+.cx-card__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--cx-line);
+}
+
+.cx-card__title {
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.cx-card__sub {
+  color: var(--cx-text-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.cx-card__actions {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.cx-card__body {
+  padding: 12px 14px;
+}
+
+.cx-banner {
+  display: flex;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid;
+  border-radius: var(--cx-radius);
+  font-size: 12.5px;
+  margin-bottom: 12px;
+}
+
+.cx-banner--info {
+  background: var(--cx-info-soft);
+  border-color: #bae6fd;
+  color: #075985;
+}
+
+.cx-banner--warn {
+  background: var(--cx-warn-soft);
+  border-color: #fde68a;
+  color: #92400e;
+}
+
+.cx-banner--danger {
+  background: var(--cx-danger-soft);
+  border-color: #fecdd3;
+  color: #9f1239;
+}
+
+.cx-banner__title {
+  font-weight: 600;
+  margin-bottom: 1px;
+}
+
+.cx-empty {
+  padding: 26px 14px;
+  text-align: center;
+  color: var(--cx-text-3);
+}
+
+.cx-empty__title {
+  color: var(--cx-text-2);
+  font-weight: 500;
+  margin-bottom: 4px;
+}
+
+.cx-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--cx-line);
+  border-radius: 7px;
+  background: var(--cx-surface);
+}
+
+.cx-seg__btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--cx-text-2);
+  font-size: 12px;
+}
+
+.cx-seg__btn:hover {
+  color: var(--cx-text);
+  background: var(--cx-surface-2);
+}
+
+.cx-seg__btn.is-active {
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent);
+  font-weight: 600;
+}
+
+.cx-seg__btn.is-active:hover {
+  background: var(--cx-accent-soft);
+}
+
+.cx-input,
+.cx-select {
+  padding: 5px 9px;
+  border: 1px solid var(--cx-line-2);
+  border-radius: 6px;
+  background: var(--cx-surface);
+  font: inherit;
+  color: inherit;
+}
+
+.cx-textarea {
+  padding: 6px 9px;
+  border: 1px solid var(--cx-line-2);
+  border-radius: 6px;
+  background: var(--cx-surface);
+  font: inherit;
+  color: inherit;
+  line-height: 1.55;
+  resize: vertical;
+  min-height: 96px;
+}
+
+/* `:focus`, not `:focus-visible`: a mouse click on a `<select>` does not match
+   `:focus-visible` in every target browser, and a form control that silently
+   loses its ring is indistinguishable from one that cannot be focused. Nothing
+   in this file removes an outline without drawing a ring of its own. */
+.cx-input:focus,
+.cx-select:focus,
+.cx-textarea:focus {
+  border-color: var(--cx-accent);
+  outline: 2px solid var(--cx-accent);
+  outline-offset: 1px;
+}
+
+.cx-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.cx-field__label {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.cx-field__hint {
+  font-size: 11.5px;
+  color: var(--cx-text-3);
+}
+
+.cx-field__error {
+  font-size: 11.5px;
+  color: var(--cx-danger);
+}
+
+.cx-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid var(--cx-line);
+  border-radius: 999px;
+  background: var(--cx-surface);
+  color: var(--cx-text-2);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+/* Shell -------------------------------------------------------------------- */
+
+.cx-app {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 14px 16px 16px;
+  /* A barely-there tint behind the glass rail; the workspace canvas stays the
+     same colour so content cards keep their edge contrast. */
+  background:
+    radial-gradient(880px 520px at 0% 0%, rgb(99 102 241 / 7%), transparent 62%),
+    radial-gradient(760px 460px at 100% 100%, rgb(13 148 136 / 5%), transparent 60%),
+    var(--cx-bg);
+}
+
+.cx-rail {
+  width: 238px;
+  flex: none;
+  position: sticky;
+  top: 14px;
+  height: calc(100vh - 28px);
+  height: calc(100dvh - 28px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 11px 10px;
+  border: 1px solid rgb(231 229 228 / 90%);
+  border-radius: 18px;
+  background:
+    radial-gradient(220px 130px at 12% -6%, rgb(99 102 241 / 16%), transparent 70%),
+    rgb(255 255 255 / 74%);
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  box-shadow:
+    0 24px 48px -32px rgb(28 25 23 / 30%),
+    0 2px 6px -4px rgb(28 25 23 / 12%),
+    inset 0 1px 0 rgb(255 255 255 / 90%);
+  animation: cx-rail-in 360ms var(--cx-ease);
+  z-index: 2;
+}
+
+/* Browsers that cannot blur get the opaque card instead of a washed-out one. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .cx-rail {
+    background: var(--cx-surface);
+  }
+}
+
+.cx-rail__scroll {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 2px 2px 4px;
+  margin: -2px -2px 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--cx-line-2) transparent;
+}
+
+.cx-rail__scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.cx-rail__scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--cx-line-2);
+}
+
+.cx-project {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid rgb(231 229 228 / 90%);
+  border-radius: 11px;
+  background: rgb(255 255 255 / 62%);
+  text-align: left;
+  transition:
+    transform 180ms var(--cx-ease),
+    border-color 180ms var(--cx-ease),
+    background 180ms var(--cx-ease),
+    box-shadow 180ms var(--cx-ease);
+}
+
+.cx-project:hover {
+  transform: translateY(-1px);
+  border-color: var(--cx-accent-line);
+  background: rgb(238 242 255 / 72%);
+  box-shadow: var(--cx-shadow-2);
+}
+
+.cx-project__avatar {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  background: linear-gradient(135deg, var(--cx-accent), #8b5cf6);
+  box-shadow: 0 6px 14px -8px rgb(79 70 229 / 70%);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.cx-project__body {
+  min-width: 0;
+  flex: 1;
+}
+
+.cx-project__chevron {
+  flex: none;
+  margin-left: auto;
+  color: var(--cx-text-3);
+  transition:
+    color 180ms var(--cx-ease),
+    transform 180ms var(--cx-ease);
+}
+
+.cx-project:hover .cx-project__chevron {
+  color: var(--cx-accent);
+  transform: translateY(1px);
+}
+
+.cx-project__name {
+  display: block;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-project__meta {
+  display: block;
+  margin-top: 1px;
+  font-size: 10.5px;
+  color: var(--cx-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-group__label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  margin-bottom: 5px;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: var(--cx-text-3);
+}
+
+.cx-group__label::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--cx-line), transparent);
+}
+
+.cx-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cx-nav__item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  text-align: left;
+  color: var(--cx-text-2);
+  transition:
+    background 160ms var(--cx-ease),
+    border-color 160ms var(--cx-ease),
+    color 160ms var(--cx-ease),
+    transform 160ms var(--cx-ease);
+}
+
+.cx-nav__item:hover:not(:disabled) {
+  transform: translateX(2px);
+  border-color: rgb(231 229 228 / 80%);
+  background: rgb(255 255 255 / 70%);
+  color: var(--cx-text);
+}
+
+.cx-nav__item.is-active {
+  border-color: rgb(199 210 254 / 70%);
+  background: linear-gradient(90deg, rgb(238 242 255 / 96%), rgb(238 242 255 / 42%));
+  color: var(--cx-accent);
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 80%);
+}
+
+.cx-nav__item.is-active::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--cx-accent), #8b5cf6);
+  box-shadow: 0 0 0 3px rgb(99 102 241 / 10%);
+}
+
+.cx-nav__icon {
+  flex: none;
+  color: var(--cx-text-3);
+  transition: color 160ms var(--cx-ease);
+}
+
+.cx-nav__item:hover:not(:disabled) .cx-nav__icon {
+  color: var(--cx-text-2);
+}
+
+.cx-nav__item.is-active .cx-nav__icon {
+  color: var(--cx-accent);
+}
+
+.cx-nav__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-nav__item:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.cx-nav__count {
+  margin-left: auto;
+  min-width: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--cx-surface-2);
+  font-size: 10.5px;
+  line-height: 18px;
+  color: var(--cx-text-3);
+  text-align: center;
+  transition:
+    background 160ms var(--cx-ease),
+    color 160ms var(--cx-ease);
+}
+
+.cx-nav__item.is-active .cx-nav__count {
+  background: #fff;
+  color: var(--cx-accent);
+  box-shadow: inset 0 0 0 1px var(--cx-accent-line);
+}
+
+.cx-nav__tag {
+  margin-left: auto;
+  padding: 0 5px;
+  border: 1px solid var(--cx-line-2);
+  border-radius: 3px;
+  font-size: 10px;
+  color: var(--cx-text-3);
+}
+
+/* Rail foot: project health, then the account anchor. Both stay visible while
+   the navigation above scrolls, and the rail itself follows the document. */
+.cx-rail__foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgb(231 229 228 / 80%);
+  color: var(--cx-text-3);
+  font-size: 11.5px;
+}
+
+.cx-rail__note {
+  padding: 0 4px;
+  font-size: 10.5px;
+  color: var(--cx-text-3);
+}
+
+.cx-rail-status {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 10px;
+  border: 1px solid rgb(231 229 228 / 90%);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 55%);
+}
+
+.cx-rail-status__row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  color: var(--cx-text-2);
+}
+
+.cx-rail-status__dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--cx-ok);
+  animation: cx-presence 2.8s ease-in-out infinite;
+}
+
+.cx-rail-status__label {
+  font-weight: 600;
+}
+
+.cx-rail-status__time {
+  margin-left: auto;
+  font-size: 10.5px;
+  color: var(--cx-text-3);
+  white-space: nowrap;
+}
+
+.cx-rail-status__id {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--cx-text-3);
+  font-size: 10.5px;
+  text-align: left;
+  transition:
+    background 160ms var(--cx-ease),
+    border-color 160ms var(--cx-ease),
+    color 160ms var(--cx-ease);
+}
+
+.cx-rail-status__id:hover {
+  border-color: var(--cx-line);
+  background: var(--cx-surface-2);
+  color: var(--cx-text-2);
+}
+
+.cx-rail-status__id > .cx-mono {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-rail-status__copy {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  font-size: 10px;
+  color: var(--cx-text-3);
+}
+
+.cx-rail-status__error {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--cx-danger);
+}
+
+/* Account trigger + popover ------------------------------------------------ */
+
+.cx-account-wrap {
+  position: relative;
+}
+
+.cx-account {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  text-align: left;
+  transition:
+    background 160ms var(--cx-ease),
+    border-color 160ms var(--cx-ease);
+}
+
+.cx-account:hover,
+.cx-account[aria-expanded="true"] {
+  border-color: var(--cx-line);
+  background: rgb(255 255 255 / 72%);
+}
+
+.cx-account__avatar,
+.cx-account-menu__avatar {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #0f766e, #0ea5e9);
+  box-shadow: 0 6px 14px -8px rgb(14 116 144 / 70%);
+  color: #fff;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.cx-account__avatar {
+  width: 32px;
+  height: 32px;
+  font-size: 11px;
+}
+
+.cx-account-menu__avatar {
+  width: 38px;
+  height: 38px;
+  font-size: 12.5px;
+}
+
+.cx-account__presence {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #10b981;
+}
+
+.cx-account__id {
+  min-width: 0;
+  flex: 1;
+}
+
+.cx-account__name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--cx-text);
+}
+
+.cx-account__sub {
+  display: block;
+  margin-top: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+  color: var(--cx-text-3);
+}
+
+.cx-account__chevron {
+  flex: none;
+  display: flex;
+  color: var(--cx-text-3);
+  transition: transform 180ms var(--cx-ease);
+}
+
+.cx-account[aria-expanded="true"] .cx-account__chevron {
+  transform: rotate(180deg);
+}
+
+.cx-account-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 25;
+  padding: 10px;
+  border: 1px solid var(--cx-line);
+  border-radius: 14px;
+  background: rgb(255 255 255 / 94%);
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  box-shadow: var(--cx-shadow-3);
+  animation: cx-pop-in 160ms var(--cx-ease);
+  transform-origin: bottom center;
+}
+
+.cx-account-menu__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 2px 10px;
+  border-bottom: 1px solid var(--cx-line);
+}
+
+.cx-account-menu__identity {
+  flex: 1;
+  min-width: 0;
+}
+
+.cx-account-menu__name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--cx-text);
+}
+
+.cx-account-menu__sub {
+  display: block;
+  margin-top: 1px;
+  font-size: 10.5px;
+  color: var(--cx-text-3);
+}
+
+.cx-account-menu__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 3px 6px;
+  font-size: 10.5px;
+  color: var(--cx-text-3);
+}
+
+.cx-account-menu__meta svg {
+  flex: none;
+}
+
+.cx-account-menu__meta span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-account-menu__items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cx-account-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 7px;
+  text-align: left;
+  font-size: 12px;
+  color: var(--cx-text-2);
+  transition:
+    background 140ms var(--cx-ease),
+    color 140ms var(--cx-ease);
+}
+
+.cx-account-menu__item > svg {
+  flex: none;
+  color: var(--cx-text-3);
+  transition: color 140ms var(--cx-ease);
+}
+
+.cx-account-menu__item:hover {
+  background: var(--cx-surface-2);
+  color: var(--cx-text);
+}
+
+.cx-account-menu__item:hover > svg {
+  color: var(--cx-accent);
+}
+
+.cx-account-menu__item > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-account-menu__item em {
+  margin-left: auto;
+  flex: none;
+  font-style: normal;
+  font-size: 10px;
+  color: var(--cx-text-3);
+}
+
+.cx-account-menu__note {
+  margin-top: 6px;
+  padding: 7px 3px 1px;
+  border-top: 1px solid var(--cx-line);
+  font-size: 10px;
+  line-height: 1.45;
+  color: var(--cx-text-3);
+}
+
+.cx-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cx-topbar {
+  position: sticky;
+  top: 14px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+  padding: 8px 12px;
+  border: 1px solid rgb(231 229 228 / 90%);
+  border-radius: 14px;
+  background: rgb(255 255 255 / 80%);
+  backdrop-filter: blur(16px) saturate(1.2);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  box-shadow: var(--cx-shadow-1);
+}
+
+.cx-topbar__crumb {
+  color: var(--cx-text-3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.cx-topbar__crumb b {
+  color: var(--cx-text);
+  font-weight: 600;
+}
+
+.cx-topbar__spacer {
+  flex: 1;
+}
+
+.cx-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 240px;
+  padding: 5px 10px;
+  border: 1px solid var(--cx-line);
+  border-radius: 7px;
+  background: var(--cx-surface-2);
+  color: var(--cx-text-3);
+  font-size: 12.5px;
+}
+
+.cx-search:hover {
+  border-color: var(--cx-line-2);
+}
+
+.cx-search kbd {
+  margin-left: auto;
+  padding: 0 5px;
+  border: 1px solid var(--cx-line-2);
+  border-radius: 4px;
+  background: var(--cx-surface);
+  font-size: 10.5px;
+}
+
+/* The compact label only replaces the long one at the mobile breakpoint; the
+   accessible name stays the full sentence on both. */
+.cx-search__short {
+  display: none;
+}
+
+/* Desktop keeps this notice in the rail foot, so the frame-level copy only
+   appears where the rail is gone. */
+.cx-token-note {
+  display: none;
+}
+
+.cx-legacy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cx-tabbar {
+  display: none;
+}
+
+/* The shell marks whichever navigation surface is not in use at this width
+   with `hidden`; the attribute has to win over the class rules, including the
+   `display: flex` the mobile block sets on the tab bar. */
+.cx-rail[hidden],
+.cx-tabbar[hidden] {
+  display: none;
+}
+
+/* Overlays ----------------------------------------------------------------- */
+
+.cx-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 8vh 16px 16px;
+  background: rgb(20 20 19 / 45%);
+  animation: cx-fade 140ms ease-out;
+}
+
+.cx-panel {
+  width: 100%;
+  max-width: 640px;
+  overflow: hidden;
+  background: var(--cx-surface);
+  border: 1px solid var(--cx-line-2);
+  border-radius: var(--cx-radius-lg);
+  box-shadow: 0 30px 80px -40px rgb(0 0 0 / 60%);
+  animation: cx-in 180ms var(--cx-ease);
+}
+
+.cx-panel__head {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--cx-line);
+}
+
+.cx-panel__title {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.cx-panel__body {
+  max-height: 340px;
+  overflow: auto;
+  padding: 10px;
+}
+
+.cx-panel__foot {
+  display: flex;
+  gap: 12px;
+  padding: 7px 12px;
+  border-top: 1px solid var(--cx-line);
+  background: var(--cx-surface-2);
+  color: var(--cx-text-3);
+  font-size: 11.5px;
+}
+
+.cx-cmd__input {
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--cx-line);
+  background: var(--cx-surface);
+  font-size: 14px;
+}
+
+/* The panel clips its own overflow, so the ring is drawn inside the field
+   instead of outside it. */
+.cx-cmd__input:focus {
+  outline: 2px solid var(--cx-accent);
+  outline-offset: -2px;
+}
+
+.cx-cmd__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 7px;
+  text-align: left;
+}
+
+.cx-cmd__item.is-active {
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent);
+}
+
+.cx-cmd__kind {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--cx-line);
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--cx-text-3);
+}
+
+.cx-cmd__label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-cmd__sub {
+  display: block;
+  font-size: 11.5px;
+  color: var(--cx-text-3);
+}
+
+/* Workspace / project switcher --------------------------------------------- */
+
+/* The panel states its two layers separately: a workspace row switches the
+   API address (and signs out), a project row opens something inside the
+   session that is already signed in. Every row therefore carries an explicit
+   action instead of relying on a clickable surface. */
+.cx-wsp {
+  max-width: 620px;
+  /* The overlay reserves 8vh above the panel and 16px below it; the panel
+     grows into that space and only scrolls its body when the content is
+     genuinely taller than the viewport. */
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 8vh - 16px);
+}
+
+/* The panel container takes focus so Tab stays inside the dialog; the shared
+   `.cx-root :focus-visible` ring then marks it, exactly as the command panel
+   does. Nothing here removes an outline (console contract test). */
+
+.cx-wsp .cx-panel__title {
+  margin-bottom: 4px;
+  font-size: 15px;
+}
+
+.cx-wsp__titlebar {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.cx-wsp__heading {
+  min-width: 0;
+  flex: 1;
+}
+
+.cx-wsp__lead {
+  font-size: 12px;
+  color: var(--cx-text-3);
+}
+
+.cx-wsp__now {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--cx-line);
+  border-radius: 8px;
+  background: var(--cx-surface-2);
+  font-size: 11.5px;
+}
+
+.cx-wsp__now-label {
+  flex: none;
+  color: var(--cx-text-3);
+  letter-spacing: 0.06em;
+}
+
+.cx-wsp__now-body {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.cx-wsp__now-url {
+  font-size: 11px;
+  color: var(--cx-text-2);
+}
+
+.cx-wsp__now-sep {
+  color: var(--cx-text-3);
+}
+
+.cx-wsp__now-project {
+  font-weight: 600;
+  color: var(--cx-text);
+}
+
+.cx-wsp__body {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0;
+}
+
+.cx-wsp__section {
+  padding: 12px 14px;
+}
+
+.cx-wsp__section + .cx-wsp__section {
+  border-top: 1px solid var(--cx-line);
+}
+
+.cx-wsp__sectionhead {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.cx-wsp__sectiontitle {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.cx-wsp__sectionhint {
+  font-size: 11.5px;
+  color: var(--cx-text-3);
+}
+
+.cx-wsp__manage,
+.cx-wsp__back {
+  margin-left: auto;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--cx-accent);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.cx-wsp__manage:hover,
+.cx-wsp__back:hover {
+  color: var(--cx-accent-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.cx-wsp__back {
+  margin-left: 0;
+  margin-right: 2px;
+}
+
+.cx-wsp__search {
+  flex-basis: 100%;
+  margin-top: 6px;
+  min-height: 30px;
+  font-size: 12px;
+}
+
+.cx-wsp__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* One scroll container only: the panel body. A second scrollbar inside the
+   project list would fight it and make the last row look truncated. */
+.cx-wsp__list--projects {
+  max-height: none;
+  overflow: visible;
+}
+
+.cx-wsp__row {
+  border: 1px solid var(--cx-line);
+  border-radius: 10px;
+  background: var(--cx-surface);
+  transition:
+    border-color 160ms var(--cx-ease),
+    background 160ms var(--cx-ease);
+}
+
+.cx-wsp__row:hover {
+  border-color: var(--cx-line-2);
+}
+
+.cx-wsp__row.is-current {
+  border-color: var(--cx-accent-line);
+  background: linear-gradient(180deg, var(--cx-accent-soft), var(--cx-surface) 80%);
+}
+
+.cx-wsp__rowmain {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  min-width: 0;
+}
+
+.cx-wsp__avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, var(--cx-accent), #8b5cf6);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.cx-wsp__rowtext {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cx-wsp__rowname {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-wsp__rowurl {
+  font-size: 11px;
+  color: var(--cx-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-wsp__rowmeta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex: none;
+  font-size: 10.5px;
+  color: var(--cx-text-3);
+  text-align: right;
+}
+
+.cx-wsp__currentmark {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--cx-accent);
+  white-space: nowrap;
+}
+
+.cx-wsp__tag {
+  padding: 0 6px;
+  border: 1px solid var(--cx-line);
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--cx-text-3);
+}
+
+.cx-wsp__confirm {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 10px;
+  border-top: 1px dashed var(--cx-accent-line);
+  font-size: 11.5px;
+  color: var(--cx-text-2);
+}
+
+.cx-wsp__confirm code {
+  color: var(--cx-text);
+}
+
+.cx-wsp__confirmactions {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+
+.cx-wsp__empty {
+  padding: 10px 2px;
+  font-size: 12px;
+  color: var(--cx-text-3);
+}
+
+.cx-wsp__form {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--cx-line);
+}
+
+.cx-wsp__form .cx-wsp__sectiontitle {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.cx-wsp__form .cx-field {
+  max-width: 420px;
+}
+
+.cx-wsp__kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--cx-line-2);
+  border-radius: 4px;
+  background: var(--cx-surface);
+  font-family: var(--cx-mono);
+  font-size: 10.5px;
+}
+
+/* Connect page ------------------------------------------------------------- */
+
+/* Connect flow (Console session) --------------------------------------------------- */
+
+.cx-connect {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 40px 24px;
+  overflow: hidden;
+  background:
+    radial-gradient(760px 420px at 50% -12%, rgb(79 70 229 / 9%), transparent 70%),
+    var(--cx-bg);
+}
+
+.cx-connect__aurora {
+  position: absolute;
+  inset: -30% -10% auto;
+  height: 70%;
+  background: radial-gradient(50% 60% at 50% 0%, rgb(99 102 241 / 14%), transparent 70%);
+  filter: blur(40px);
+  pointer-events: none;
+}
+
+.cx-connect__grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgb(28 25 23 / 3.5%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(28 25 23 / 3.5%) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(circle at 50% 20%, #000 0%, transparent 68%);
+  pointer-events: none;
+}
+
+.cx-connect__shell {
+  position: relative;
+  z-index: 1;
+  width: min(520px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  animation: cx-conn-rise 320ms var(--cx-ease);
+}
+
+.cx-connect__brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 4px;
+}
+
+.cx-connect__mark {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: linear-gradient(145deg, #26241f, #141413);
+  color: #fff;
+  font-size: 20px;
+  box-shadow:
+    0 10px 24px -12px rgb(28 25 23 / 55%),
+    inset 0 1px 0 rgb(255 255 255 / 12%);
+}
+
+.cx-connect__brandtext {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.cx-connect__wordmark {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: var(--cx-text);
+}
+
+.cx-connect__tagline {
+  font-size: 12px;
+  color: var(--cx-text-3);
+}
+
+.cx-connect__secure {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--cx-text-3);
+  border: 1px solid var(--cx-line);
+  background: rgb(255 255 255 / 65%);
+  padding: 5px 9px;
+  border-radius: 999px;
+}
+
+.cx-connect__secure-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--cx-ok);
+  box-shadow: 0 0 0 3px rgb(15 118 110 / 12%);
+}
+
+.cx-connect__primary {
+  width: 100%;
+  height: 42px;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13.5px;
+  margin-top: 2px;
+}
+
+.cx-connect__foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 11px;
+  color: var(--cx-text-3);
+}
+
+.cx-connect__foot-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--cx-line-2);
+}
+
+.cx-conn-panel {
+  background: var(--cx-surface);
+  border: 1px solid var(--cx-line);
+  border-radius: var(--cx-radius-xl);
+  box-shadow:
+    0 24px 60px -32px rgb(28 25 23 / 38%),
+    0 2px 6px rgb(28 25 23 / 4%);
+  overflow: hidden;
+}
+
+.cx-conn-progress {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  padding: 20px 26px 0;
+}
+
+.cx-conn-progress__segment {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cx-conn-progress__bar {
+  height: 3px;
+  border-radius: 999px;
+  background: var(--cx-line);
+  transition: background 220ms var(--cx-ease);
+}
+
+.cx-conn-progress__segment.is-current .cx-conn-progress__bar {
+  background: var(--cx-accent);
+}
+
+.cx-conn-progress__segment.is-done .cx-conn-progress__bar {
+  background: var(--cx-ok);
+}
+
+.cx-conn-progress__label {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--cx-text-3);
+}
+
+.cx-conn-progress__segment.is-current .cx-conn-progress__label {
+  color: var(--cx-text);
+  font-weight: 600;
+}
+
+.cx-conn-progress__segment.is-done .cx-conn-progress__label {
+  color: var(--cx-ok);
+}
+
+.cx-conn-panel__body {
+  padding: 26px 26px 24px;
+}
+
+.cx-conn-swap {
+  animation: cx-conn-swap 180ms var(--cx-ease);
+}
+
+@keyframes cx-conn-swap {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cx-conn-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.cx-conn-step {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cx-conn-step__head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cx-conn-step__eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--cx-accent);
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.cx-conn-step__title {
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--cx-text);
+}
+
+.cx-conn-step__lead {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--cx-text-2);
+}
+
+.cx-conn-step__target {
+  font-size: 11.5px;
+  color: var(--cx-text-3);
+  background: var(--cx-surface-2);
+  border: 1px solid var(--cx-line);
+  border-radius: 999px;
+  padding: 4px 10px;
+  align-self: flex-start;
+}
+
+.cx-conn-step__note {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--cx-text-3);
+  border-top: 1px dashed var(--cx-line);
+  padding-top: 12px;
+}
+
+.cx-conn-remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--cx-text-2);
+  cursor: pointer;
+  user-select: none;
+}
+
+.cx-conn-remember input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--cx-accent);
+  cursor: pointer;
+}
+
+.cx-conn-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  font-size: 12px;
+  color: var(--cx-text-3);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.cx-conn-back:hover {
+  color: var(--cx-text);
+}
+
+.cx-conn-textbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  font-size: 12.5px;
+  color: var(--cx-accent);
+  background: none;
+  border: none;
+  padding: 2px 0;
+  cursor: pointer;
+}
+
+.cx-conn-textbtn:hover {
+  color: var(--cx-accent-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Step 1: service -------------------------------------------------------- */
+
+.cx-conn-services {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cx-conn-service {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  border: 1px solid var(--cx-line);
+  border-radius: 12px;
+  background: var(--cx-surface);
+  transition:
+    border-color 160ms var(--cx-ease),
+    box-shadow 160ms var(--cx-ease),
+    transform 160ms var(--cx-ease);
+}
+
+.cx-conn-service:hover {
+  border-color: var(--cx-line-2);
+  box-shadow: var(--cx-shadow-2);
+}
+
+.cx-conn-service.is-active {
+  border-color: var(--cx-accent-line);
+  background: linear-gradient(180deg, var(--cx-accent-soft), var(--cx-surface) 70%);
+  box-shadow: 0 0 0 1px var(--cx-accent-line) inset;
+}
+
+.cx-conn-service__main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: none;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.cx-conn-service__avatar {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(150deg, #6366f1, #4338ca);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 650;
+  flex: none;
+}
+
+.cx-conn-service__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cx-conn-service__name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--cx-text);
+}
+
+.cx-conn-service__url {
+  font-size: 11px;
+  color: var(--cx-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-conn-service__meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-size: 10.5px;
+  color: var(--cx-text-3);
+  flex: none;
+}
+
+.cx-conn-service__remove {
+  flex: none;
+  width: 30px;
+  border: none;
+  border-left: 1px solid var(--cx-line);
+  background: none;
+  color: var(--cx-text-3);
+  font-size: 15px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms var(--cx-ease);
+  border-radius: 0 11px 11px 0;
+}
+
+.cx-conn-service:hover .cx-conn-service__remove,
+.cx-conn-service__remove:focus-visible {
+  opacity: 1;
+}
+
+.cx-conn-service__remove:hover {
+  color: var(--cx-danger);
+  background: var(--cx-danger-soft);
+}
+
+.cx-conn-service__new {
+  margin-top: 2px;
+}
+
+/* Step 2: authorize ------------------------------------------------------ */
+
+.cx-conn-cmd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #171614;
+  color: #f5f5f4;
+  border-radius: 10px;
+  padding: 10px 10px 10px 14px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 8%),
+    0 8px 20px -16px rgb(0 0 0 / 60%);
+}
+
+.cx-conn-cmd__prompt {
+  color: #a5b4fc;
+  font-family: var(--cx-mono);
+  font-size: 12px;
+}
+
+.cx-conn-cmd__text {
+  flex: 1;
+  font-family: var(--cx-mono);
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-conn-cmd__copy {
+  flex: none;
+  border: 1px solid rgb(255 255 255 / 14%);
+  background: rgb(255 255 255 / 8%);
+  color: #e7e5e4;
+  font-size: 11px;
+  border-radius: 7px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+
+.cx-conn-cmd__copy:hover {
+  background: rgb(255 255 255 / 14%);
+}
+
+.cx-conn-codeblock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 0 2px;
+}
+
+.cx-conn-code {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+}
+
+.cx-conn-code__slot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cx-conn-code__dash {
+  width: 12px;
+  text-align: center;
+  color: var(--cx-line-2);
+  font-size: 16px;
+}
+
+.cx-conn-code__dash::before {
+  content: "–";
+}
+
+.cx-conn-code__cell {
+  width: 46px;
+  height: 56px;
+  text-align: center;
+  font-family: var(--cx-mono);
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--cx-text);
+  background: var(--cx-surface);
+  border: 1.5px solid var(--cx-line-2);
+  border-radius: 11px;
+  transition:
+    border-color 120ms var(--cx-ease),
+    box-shadow 120ms var(--cx-ease),
+    transform 120ms var(--cx-ease);
+  caret-color: var(--cx-accent);
+}
+
+.cx-conn-code__cell:hover {
+  border-color: var(--cx-text-3);
+}
+
+.cx-conn-code__cell:focus {
+  border-color: var(--cx-accent);
+  box-shadow: 0 0 0 4px rgb(79 70 229 / 12%);
+  transform: translateY(-1px);
+}
+
+.cx-conn-code__cell:disabled {
+  opacity: 0.6;
+}
+
+.cx-conn-code__hint {
+  font-size: 11.5px;
+  color: var(--cx-text-3);
+}
+
+.cx-conn-alert {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--cx-danger);
+  background: var(--cx-danger-soft);
+  border: 1px solid rgb(190 18 60 / 18%);
+  border-radius: 10px;
+  padding: 10px 12px;
+  animation: cx-conn-swap 160ms var(--cx-ease);
+}
+
+.cx-conn-alert__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cx-danger);
+  margin-top: 5px;
+}
+
+.cx-conn-auth-alt {
+  display: flex;
+  justify-content: center;
+}
+
+.cx-conn-auth-alt .cx-conn-textbtn {
+  align-self: center;
+}
+
+/* Login simplification --------------------------------------------------- */
+
+.cx-conn-panel__topline {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 22px;
+  border-bottom: 1px solid var(--cx-line);
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cx-text-2);
+  background: var(--cx-surface-2);
+}
+
+.cx-conn-panel__topline-hint {
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--cx-text-3);
+}
+
+.cx-conn-servicebar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 11px;
+  border: 1px solid var(--cx-line);
+  border-radius: 10px;
+  background: var(--cx-surface-2);
+  font-size: 11.5px;
+}
+
+.cx-conn-servicebar__label {
+  flex: none;
+  color: var(--cx-text-3);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.cx-conn-servicebar__url {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--cx-mono);
+  font-size: 11px;
+  color: var(--cx-text-2);
+}
+
+.cx-conn-servicebar__change {
+  flex: none;
+  font-size: 11.5px;
+}
+
+.cx-conn-other {
+  border-top: 1px dashed var(--cx-line);
+  padding-top: 10px;
+}
+
+.cx-conn-other__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 2px;
+  border: none;
+  background: none;
+  color: var(--cx-text-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cx-conn-other__toggle:hover {
+  color: var(--cx-accent);
+}
+
+.cx-conn-other__toggle span:last-child {
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  color: var(--cx-text-3);
+}
+
+.cx-conn-other__body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 9px;
+}
+
+.cx-conn-other__option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  padding: 9px 11px;
+  border: 1px solid var(--cx-line);
+  border-radius: 9px;
+  background: var(--cx-surface);
+  color: var(--cx-text);
+  cursor: pointer;
+  transition:
+    border-color 140ms var(--cx-ease),
+    background-color 140ms var(--cx-ease);
+}
+
+.cx-conn-other__option:hover {
+  border-color: var(--cx-accent-line);
+  background: var(--cx-accent-soft);
+}
+
+.cx-conn-other__name {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.cx-conn-other__hint {
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--cx-text-3);
+}
+
+.cx-conn-recent-open {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid var(--cx-accent-line);
+  border-radius: 11px;
+  background: var(--cx-accent-soft);
+  color: var(--cx-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.cx-conn-recent-open:hover {
+  background: var(--cx-surface);
+}
+
+.cx-conn-recent-open__label {
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cx-accent);
+  flex: none;
+}
+
+.cx-conn-recent-open__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cx-conn-recent-open__arrow {
+  flex: none;
+  color: var(--cx-accent);
+}
+
+@media (max-width: 560px) {
+  .cx-conn-other__body {
+    grid-template-columns: 1fr;
+  }
+
+  .cx-conn-panel__topline {
+    padding: 9px 16px;
+  }
+}
+
+/* Step 3: project -------------------------------------------------------- */
+
+.cx-conn-session {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--cx-ok-soft);
+  border: 1px solid rgb(15 118 110 / 16%);
+  font-size: 12px;
+  color: var(--cx-ok);
+}
+
+.cx-conn-session__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cx-ok);
+  box-shadow: 0 0 0 3px rgb(15 118 110 / 15%);
+  flex: none;
+}
+
+.cx-conn-session__who {
+  font-weight: 600;
+}
+
+.cx-conn-session__meta {
+  flex: 1;
+  color: rgb(15 118 110 / 78%);
+  font-size: 11px;
+}
+
+.cx-conn-session__exit {
+  color: var(--cx-ok);
+  align-self: center;
+  font-size: 11.5px;
+}
+
+.cx-conn-session__exit:hover {
+  color: var(--cx-danger);
+}
+
+.cx-conn-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.cx-conn-search__icon {
+  position: absolute;
+  left: 11px;
+  color: var(--cx-text-3);
+  font-size: 14px;
+  pointer-events: none;
+}
+
+.cx-conn-search__input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px 0 31px;
+  font-size: 12.5px;
+  color: var(--cx-text);
+  background: var(--cx-surface-2);
+  border: 1px solid var(--cx-line);
+  border-radius: 10px;
+}
+
+.cx-conn-search__input:focus {
+  background: var(--cx-surface);
+  border-color: var(--cx-accent);
+  box-shadow: 0 0 0 3px rgb(79 70 229 / 12%);
+}
+
+.cx-conn-projects {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 280px;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.cx-conn-projects__none {
+  font-size: 12px;
+  color: var(--cx-text-3);
+  padding: 10px 2px;
+}
+
+.cx-conn-empty {
+  border: 1px dashed var(--cx-line-2);
+  border-radius: 12px;
+  padding: 22px 16px;
+  text-align: center;
+  background: var(--cx-surface-2);
+}
+
+.cx-conn-empty__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cx-text);
+}
+
+.cx-conn-empty__body {
+  font-size: 12px;
+  color: var(--cx-text-3);
+  margin-top: 4px;
+}
+
+.cx-conn-project {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  background: var(--cx-surface);
+  border: 1px solid var(--cx-line);
+  border-radius: 11px;
+  padding: 10px 12px;
+  cursor: pointer;
+  transition:
+    border-color 140ms var(--cx-ease),
+    transform 140ms var(--cx-ease),
+    box-shadow 140ms var(--cx-ease);
+}
+
+.cx-conn-project:hover {
+  border-color: var(--cx-accent-line);
+  transform: translateY(-1px);
+  box-shadow: var(--cx-shadow-2);
+}
+
+.cx-conn-project__avatar {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent);
+  font-size: 12px;
+  font-weight: 650;
+  flex: none;
+}
+
+.cx-conn-project__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+.cx-conn-project__name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cx-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-conn-project__meta {
+  font-size: 10.5px;
+  color: var(--cx-text-3);
+}
+
+.cx-conn-project__recent {
+  flex: none;
+  font-size: 10px;
+  color: var(--cx-accent);
+  background: var(--cx-accent-soft);
+  border-radius: 999px;
+  padding: 2px 7px;
+}
+
+.cx-conn-project__role {
+  flex: none;
+  font-size: 10.5px;
+  color: var(--cx-text-2);
+  border: 1px solid var(--cx-line);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.cx-conn-project__arrow {
+  flex: none;
+  color: var(--cx-text-3);
+  font-size: 13px;
+  transition:
+    transform 140ms var(--cx-ease),
+    color 140ms var(--cx-ease);
+}
+
+.cx-conn-project:hover .cx-conn-project__arrow {
+  transform: translateX(2px);
+  color: var(--cx-accent);
+}
+
+.cx-conn-fold {
+  border-top: 1px solid var(--cx-line);
+  padding-top: 12px;
+}
+
+.cx-conn-fold__summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--cx-text-2);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  user-select: none;
+}
+
+.cx-conn-fold__summary::-webkit-details-marker {
+  display: none;
+}
+
+.cx-conn-fold__summary::before {
+  content: "+";
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  background: var(--cx-surface-2);
+  border: 1px solid var(--cx-line);
+  font-size: 11px;
+  color: var(--cx-text-3);
+}
+
+.cx-conn-fold[open] > .cx-conn-fold__summary::before {
+  content: "−";
+}
+
+.cx-conn-fold__summary:hover {
+  color: var(--cx-text);
+}
+
+.cx-conn-fold__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 2px 2px;
+}
+
+.cx-conn-fold__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cx-conn-recents {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 720px) {
+  .cx-connect {
+    padding: 20px 16px;
+    align-items: start;
+  }
+
+  .cx-connect__shell {
+    gap: 14px;
+  }
+
+  .cx-conn-panel__body {
+    padding: 20px 18px;
+  }
+
+  .cx-conn-progress {
+    padding: 16px 18px 0;
+  }
+
+  .cx-conn-service__meta {
+    display: none;
+  }
+
+  .cx-conn-code {
+    gap: 4px;
+  }
+
+  .cx-conn-code__cell {
+    width: min(36px, calc((100vw - 92px) / 8));
+    height: 46px;
+    font-size: 18px;
+    border-radius: 9px;
+  }
+
+  .cx-conn-code__dash {
+    width: 6px;
+  }
+
+  .cx-conn-project__role {
+    display: none;
+  }
+}
+
+/* Motion ------------------------------------------------------------------- */
+
+@keyframes cx-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cx-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes cx-rail-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cx-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cx-presence {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px rgb(15 118 110 / 14%);
+  }
+
+  50% {
+    box-shadow: 0 0 0 6px rgb(15 118 110 / 4%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cx-root *,
+  .cx-root *::before,
+  .cx-root *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* View layer — design prototype pm-console-redesign ------------------------- */
+
+.cx-page {
+  padding: 16px 20px 32px;
+  max-width: 1560px;
+  width: 100%;
+  margin-inline: auto;
+}
+
+.cx-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.cx-head__eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--cx-text-3);
+}
+
+.cx-head__title {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  margin-top: 2px;
+}
+
+.cx-head__desc {
+  color: var(--cx-text-2);
+  margin-top: 3px;
+  max-width: 72ch;
+}
+
+.cx-head__actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.cx-grid {
+  display: grid;
+  gap: 14px;
+}
+
+.cx-grid--master {
+  grid-template-columns: 252px minmax(0, 1fr);
+}
+
+.cx-grid--wide {
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+}
+
+.cx-grid--half {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.cx-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Overview bento: one wide milestone/readiness row, then three equal cards.
+   Equal row heights come from the stretch alignment, so the right-hand column
+   no longer ends above the fold while the left one keeps growing. */
+.cx-overview {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+
+.cx-overview > .cx-card {
+  min-width: 0;
+}
+
+.cx-overview__milestone {
+  grid-column: span 7;
+}
+
+.cx-overview__readiness {
+  grid-column: span 5;
+}
+
+.cx-overview__attention,
+.cx-overview__motion,
+.cx-overview__activity {
+  grid-column: span 4;
+}
+
+@media (max-width: 1200px) {
+  .cx-overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cx-overview__milestone,
+  .cx-overview__readiness,
+  .cx-overview__attention,
+  .cx-overview__motion {
+    grid-column: span 1;
+  }
+
+  .cx-overview__activity {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 860px) {
+  .cx-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.cx-sec__title {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--cx-text-3);
+  margin-bottom: 6px;
+}
+
+.cx-id {
+  font-size: 11.5px;
+  color: var(--cx-text-3);
+  border: 1px solid var(--cx-line);
+  border-radius: 4px;
+  padding: 0 5px;
+  background: var(--cx-surface-2);
+}
+
+.cx-link {
+  color: var(--cx-accent);
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.cx-link:hover {
+  text-decoration: underline;
+}
+
+.cx-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  margin-top: 6px;
+}
+
+.cx-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cx-list__row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 7px 10px;
+  border: 1px solid var(--cx-line);
+  border-radius: 7px;
+  background: var(--cx-surface);
+  text-align: left;
+  width: 100%;
+}
+
+.cx-list__row.is-clickable {
+  cursor: pointer;
+}
+
+.cx-list__row.is-clickable:hover {
+  background: var(--cx-surface-2);
+  border-color: var(--cx-line-2);
+}
+
+.cx-list__row.is-active {
+  border-color: var(--cx-accent-line);
+  background: var(--cx-accent-soft);
+}
+
+.cx-list__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.cx-list__title {
+  display: block;
+  font-weight: 500;
+}
+
+.cx-cell-title {
+  font-weight: 500;
+}
+
+.cx-cell-sub {
+  color: var(--cx-text-3);
+  font-size: 11.5px;
+  margin-top: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+}
+
+.cx-kv {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 5px 10px;
+  font-size: 12.5px;
+  margin: 0;
+}
+
+.cx-kv dt {
+  color: var(--cx-text-3);
+}
+
+.cx-kv dd {
+  margin: 0;
+}
+
+.cx-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--cx-surface-2);
+  overflow: hidden;
+}
+
+.cx-progress__fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--cx-accent), #8b5cf6);
+  border-radius: 3px;
+  transition: width 400ms var(--cx-ease);
+}
+
+.cx-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.cx-toolbar__meta {
+  color: var(--cx-text-3);
+  font-size: 12px;
+  margin-left: auto;
+}
+
+.cx-filters {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 8px 10px;
+  background: var(--cx-surface);
+  border: 1px solid var(--cx-line);
+  border-radius: 8px;
+  margin-bottom: 10px;
+}
+
+.cx-filters__label {
+  font-size: 11.5px;
+  color: var(--cx-text-3);
+  margin-right: 2px;
+}
+
+.cx-tablewrap {
+  border: 1px solid var(--cx-line);
+  border-radius: 10px;
+  background: var(--cx-surface);
+  overflow: auto;
+}
+
+.cx-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.cx-table th {
+  position: sticky;
+  top: 0;
+  background: var(--cx-surface);
+  text-align: left;
+  font-weight: 500;
+  color: var(--cx-text-3);
+  font-size: 11.5px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--cx-line);
+  white-space: nowrap;
+  z-index: 1;
+}
+
+.cx-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--cx-line);
+  vertical-align: top;
+}
+
+.cx-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.cx-table tbody tr.is-clickable {
+  cursor: pointer;
+}
+
+.cx-table tbody tr.is-clickable:hover {
+  background: var(--cx-surface-2);
+}
+
+.cx-table tbody tr.is-selected {
+  background: var(--cx-accent-soft);
+}
+
+.cx-table tbody tr[hidden] {
+  display: none;
+}
+
+.cx-thread {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border: 1px solid var(--cx-line);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fff, #fafaf9);
+  overflow: hidden;
+}
+
+.cx-thread__rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 26px;
+  height: 3px;
+  background: var(--cx-surface-3);
+}
+
+.cx-thread__fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, var(--cx-accent), #8b5cf6);
+  border-radius: 3px;
+  transition: width 500ms var(--cx-ease);
+}
+
+.cx-stage {
+  position: relative;
+  display: block;
+  padding: 14px 14px 16px;
+  border-right: 1px solid var(--cx-line);
+  text-align: left;
+  background: transparent;
+  text-decoration: none;
+  color: inherit;
+}
+
+.cx-stage:last-child {
+  border-right: 0;
+}
+
+.cx-stage:hover {
+  background: var(--cx-surface-2);
+}
+
+.cx-stage__node {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--cx-surface);
+  border: 2px solid var(--cx-line-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--cx-text-3);
+  margin-bottom: 10px;
+  position: relative;
+  z-index: 1;
+}
+
+.cx-stage.is-filled .cx-stage__node {
+  background: var(--cx-accent);
+  border-color: var(--cx-accent);
+  color: #fff;
+}
+
+.cx-stage__step {
+  display: block;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  color: var(--cx-text-3);
+}
+
+.cx-stage__label {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.cx-stage__meta {
+  display: block;
+  font-size: 11.5px;
+  color: var(--cx-text-3);
+  margin-top: 2px;
+}
+
+.cx-stage__next {
+  display: block;
+  font-size: 12px;
+  color: var(--cx-accent);
+  margin-top: 6px;
+}
+
+.cx-lineage {
+  display: flex;
+  border: 1px solid var(--cx-line);
+  border-radius: 8px;
+  background: var(--cx-surface);
+  overflow: hidden;
+  margin: 0 0 14px;
+}
+
+.cx-lineage__node {
+  flex: 1;
+  display: block;
+  padding: 9px 11px;
+  border-right: 1px solid var(--cx-line);
+  text-align: left;
+  min-width: 0;
+  text-decoration: none;
+  color: inherit;
+}
+
+.cx-lineage__node:last-child {
+  border-right: 0;
+}
+
+.cx-lineage__node:hover {
+  background: var(--cx-surface-2);
+}
+
+.cx-lineage__node.is-empty {
+  background: var(--cx-surface-2);
+}
+
+.cx-lineage__node.is-current {
+  background: var(--cx-accent-soft);
+}
+
+.cx-lineage__step,
+.cx-lineage__label,
+.cx-lineage__meta {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-lineage__step {
+  font-size: 10.5px;
+  color: var(--cx-text-3);
+}
+
+.cx-lineage__label {
+  font-size: 12.5px;
+  font-weight: 500;
+  margin-top: 2px;
+  color: var(--cx-text);
+}
+
+.cx-lineage__node.is-empty .cx-lineage__label {
+  color: var(--cx-text-3);
+  font-weight: 400;
+}
+
+.cx-lineage__meta {
+  font-size: 11.5px;
+  color: var(--cx-text-3);
+}
+
+.cx-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 20, 19, 0.45);
+  z-index: 30;
+  animation: cx-fade 140ms ease-out;
+}
+
+.cx-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 540px;
+  max-width: 100vw;
+  background: var(--cx-surface);
+  border-left: 1px solid var(--cx-line-2);
+  box-shadow: -24px 0 60px -40px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  z-index: 31;
+  animation: cx-slide 220ms var(--cx-ease);
+}
+
+.cx-drawer__head {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--cx-line);
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.cx-drawer__body {
+  padding: 14px 16px;
+  overflow: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cx-drawer__foot {
+  padding: 10px 16px;
+  border-top: 1px solid var(--cx-line);
+  display: flex;
+  gap: 8px;
+  background: var(--cx-surface-2);
+  flex-wrap: wrap;
+}
+
+@keyframes cx-slide {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.cx-quote {
+  border-left: 3px solid var(--cx-accent-line);
+  padding: 6px 12px;
+  background: var(--cx-surface-2);
+  border-radius: 0 6px 6px 0;
+  color: var(--cx-text-2);
+}
+
+.cx-readiness {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.cx-readiness__done {
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.cx-readiness__total {
+  color: var(--cx-text-3);
+  font-size: 14px;
+}
+
+/* Compact status distribution under the readiness figure; it replaces the
+   empty middle of the card with something the reader can actually compare. */
+.cx-dist {
+  display: flex;
+  height: 8px;
+  margin-top: 12px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--cx-surface-2);
+}
+
+.cx-dist__seg {
+  display: block;
+  height: 100%;
+}
+
+.cx-dist__seg--todo {
+  background: var(--cx-warn);
+}
+
+.cx-dist__seg--in_progress {
+  background: var(--cx-accent);
+}
+
+.cx-dist__seg--done {
+  background: var(--cx-ok);
+}
+
+.cx-dist__seg--cancelled {
+  background: var(--cx-line-2);
+}
+
+.cx-dist__legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11.5px;
+  color: var(--cx-text-2);
+}
+
+.cx-dist__legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cx-dist__legend .cx-mono {
+  margin-left: auto;
+  color: var(--cx-text-3);
+}
+
+.cx-dist__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.cx-dist__dot--todo {
+  background: var(--cx-warn);
+}
+
+.cx-dist__dot--in_progress {
+  background: var(--cx-accent);
+}
+
+.cx-dist__dot--done {
+  background: var(--cx-ok);
+}
+
+.cx-dist__dot--cancelled {
+  background: var(--cx-line-2);
+}
+
+.cx-workspace {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  /* The app frame carries the tint; the workspace stays transparent so the
+     floating rail and bar sit on one continuous canvas. */
+  background: transparent;
+}
+
+.cx-workspace__inner {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Desktop shows this project meta in the rail status card; the page only keeps
+   a footer where the rail is hidden. */
+.cx-workspace__foot {
+  display: none;
+}
+
+/* Responsive --------------------------------------------------------------- */
+
+@media (max-width: 860px) {
+  .cx-rail {
+    display: none;
+  }
+
+  /* The floating frame is a desktop affordance; phones keep the full-width
+     top bar and give every pixel to the content. */
+  .cx-app {
+    gap: 0;
+    padding: 0;
+    background: var(--cx-bg);
+  }
+
+  .cx-root {
+    --cx-tabbar-h: 53px;
+    /* The frame itself must never scroll sideways at phone widths; the graph
+       canvas and the wide tables keep their own scroll containers. `clip` does
+       not create a scroll container, so the sticky top bar and the fixed tab bar
+       keep working. */
+    overflow-x: clip;
+  }
+
+  /* The top bar has to fit crumb + search + revision + refresh into 360px
+     without scrolling sideways, so both flexible children shrink with an
+     ellipsis and the fixed ones keep their full touch target. */
+  .cx-topbar {
+    top: 0;
+    gap: 6px;
+    margin-bottom: 0;
+    padding: 4px 8px;
+    border-width: 0 0 1px;
+    border-radius: 0;
+    background: var(--cx-surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+  }
+
+  .cx-topbar__crumb {
+    flex: 2 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .cx-topbar__spacer {
+    display: none;
+  }
+
+  .cx-search {
+    flex: 1 1 0;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 5px 8px;
+    justify-content: center;
+  }
+
+  .cx-search span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* 360px cannot hold the long sentence next to the crumb, the revision chip
+     and the refresh control; the short label keeps the trigger readable while
+     `aria-label` keeps the full accessible name. */
+  .cx-search__long {
+    display: none;
+  }
+
+  .cx-search__short {
+    display: inline;
+  }
+
+  .cx-search kbd {
+    display: none;
+  }
+
+  .cx-token-note {
+    display: block;
+    padding: 4px 12px;
+    border-bottom: 1px solid var(--cx-line);
+    background: var(--cx-surface-2);
+    color: var(--cx-text-3);
+    font-size: 11.5px;
+  }
+
+  .cx-topbar .cx-btn {
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .cx-topbar .cx-chip {
+    flex: none;
+    padding: 2px 6px;
+  }
+
+  .cx-chip__label {
+    display: none;
+  }
+
+  .cx-tabbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 25;
+    display: flex;
+    gap: 2px;
+    padding: 4px calc(6px + env(safe-area-inset-right, 0px)) calc(
+        4px + env(safe-area-inset-bottom, 0px)
+      )
+      calc(6px + env(safe-area-inset-left, 0px));
+    background: var(--cx-surface);
+    border-top: 1px solid var(--cx-line);
+  }
+
+  .cx-tabbar button {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 6px 2px;
+    border-radius: 6px;
+    color: var(--cx-text-3);
+    font-size: 11px;
+    line-height: 1.3;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cx-tabbar button.is-active {
+    color: var(--cx-accent);
+    font-weight: 600;
+  }
+
+  /* The active destination must not rely on colour alone: the bar under it is
+     a shape cue that survives a monochrome or high-contrast rendering. */
+  .cx-tabbar button.is-active::after {
+    content: "";
+    position: absolute;
+    right: 8px;
+    bottom: 2px;
+    left: 8px;
+    height: 2px;
+    border-radius: 2px;
+    background: currentColor;
+  }
+
+  .cx-page {
+    padding: 12px 12px calc(
+      var(--cx-tabbar-h) + env(safe-area-inset-bottom, 0px) + 12px
+    );
+  }
+
+  .cx-head {
+    flex-direction: column;
+  }
+
+  .cx-head__actions {
+    margin-left: 0;
+    justify-content: flex-start;
+  }
+
+  .cx-grid--master,
+  .cx-grid--wide,
+  .cx-grid--half {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cx-thread {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .cx-stage {
+    border-bottom: 1px solid var(--cx-line);
+  }
+
+  .cx-stage:nth-of-type(2n) {
+    border-right: 0;
+  }
+
+  .cx-stage:nth-of-type(n + 3) {
+    border-bottom: 0;
+  }
+
+  /* ---- The responsive table: one DOM, two layouts -------------------------
+     Below the breakpoint the same `<table>` / `<tr>` / `<td>` elements are laid
+     out as stacked cards. No second markup tree exists, so every test id, every
+     `th[scope=col]` and every row identity the contract tests assert keeps
+     working. Each cell prints its own field name from `data-label`, which is
+     why the header row can be dropped from the layout. */
+  .cx-tablewrap {
+    border: 0;
+    background: transparent;
+    overflow: visible;
+  }
+
+  .cx-table thead {
+    display: none;
+  }
+
+  .cx-table,
+  .cx-table tbody,
+  .cx-table tr,
+  .cx-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .cx-table tr {
+    border: 1px solid var(--cx-line);
+    border-radius: 10px;
+    background: var(--cx-surface);
+    margin-bottom: 8px;
+    padding: 4px 0 6px;
+  }
+
+  /* Filtering only ever toggles `hidden`; the card layout must never resurrect a
+     row the filter removed. Kept last in this block so no later `display` rule
+     on a row can win. */
+  .cx-table tr[hidden] {
+    display: none;
+  }
+
+  .cx-table td {
+    border: 0;
+    padding: 2px 12px;
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    /* Governance and settings cells carry long unbreakable references — principal
+       IDs, auth subjects, client / request / correlation IDs, local paths.
+       `overflow-wrap` is inherited, so this one declaration lets a card show the
+       whole value wrapped instead of clipping it. */
+    overflow-wrap: anywhere;
+  }
+
+  .cx-table td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    /* A fixed 64px clipped the longer Chinese field names of the governance
+       tables; sizing to content with a floor and a ceiling keeps every label
+       readable without starving the value next to it. */
+    min-width: 64px;
+    max-width: 42%;
+    color: var(--cx-text-3);
+    font-size: 11.5px;
+    /* Matches the first line of the value next to it, so a one-line cell still
+       reads as one row and a wrapped one keeps its name at the top. */
+    line-height: 20px;
+    overflow-wrap: anywhere;
+  }
+
+  /* 卡片式单元格里，单元格内容是 flex 子项；不给出 min-width:0 它会按
+     max-content 撑开，子行的省略号失效并把整张卡片推出视口。 */
+  .cx-table td > * {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .cx-lineage {
+    flex-wrap: wrap;
+  }
+
+  .cx-lineage__node {
+    flex: 1 1 50%;
+    border-bottom: 1px solid var(--cx-line);
+  }
+
+  .cx-drawer {
+    width: 100vw;
+  }
+
+  .cx-workspace__foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 5px 9px;
+    padding: 10px 12px calc(
+      var(--cx-tabbar-h) + env(safe-area-inset-bottom, 0px) + 14px
+    );
+    color: var(--cx-text-3);
+    font-size: 11px;
+  }
+
+  .cx-workspace__foot-name {
+    font-weight: 600;
+    color: var(--cx-text-2);
+  }
+
+  .cx-workspace__foot-id {
+    padding: 1px 7px;
+    border: 1px solid var(--cx-line);
+    border-radius: 999px;
+    background: var(--cx-surface);
+    font-size: 10px;
+  }
+
+  .cx-workspace__feedback {
+    padding: 12px 12px 0;
+  }
+}
+
+/* Legacy overlay bridge — dialogs stay legacy DOM until I035 ---------------- */
+
+.console-overlays .drawer-scrim {
+  background: rgba(20, 20, 19, 0.45);
+}
+
+.console-overlays .drawer {
+  width: 540px;
+  max-width: 100vw;
+  background: var(--cx-surface);
+  border-left: 1px solid var(--cx-line-2);
+  box-shadow: -24px 0 60px -40px rgba(0, 0, 0, 0.5);
+}
+
+.console-overlays .drawer--wide {
+  width: 640px;
+}
+
+.console-overlays .drawer__header {
+  padding: 14px 16px;
+  gap: 4px;
+  border-bottom: 1px solid var(--cx-line);
+}
+
+.console-overlays .drawer__title {
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.console-overlays .drawer__description {
+  color: var(--cx-text-3);
+  font-size: 12px;
+}
+
+.console-overlays .drawer__body {
+  padding: 14px 16px;
+  gap: 14px;
+}
+
+.console-overlays .drawer__footer {
+  padding: 10px 16px;
+  border-top: 1px solid var(--cx-line);
+  background: var(--cx-surface-2);
+}
+
+.console-overlays .drawer__note {
+  color: var(--cx-text-3);
+  font-size: 11.5px;
+}
+
+.console-overlays .eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+  color: var(--cx-text-3);
+}
+
+.console-overlays .btn {
+  padding: 6px 12px;
+  border: 1px solid var(--cx-line-2);
+  border-radius: 6px;
+  background: var(--cx-surface);
+  color: var(--cx-text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.console-overlays .btn:hover:not(:disabled) {
+  background: var(--cx-surface-2);
+}
+
+.console-overlays .btn--primary {
+  background: var(--cx-accent);
+  border-color: var(--cx-accent);
+  color: #fff;
+}
+
+.console-overlays .btn--primary:hover:not(:disabled) {
+  background: #4338ca;
+}
+
+.console-overlays .btn--danger {
+  background: var(--cx-danger);
+  border-color: var(--cx-danger);
+  color: #fff;
+}
+
+.console-overlays .btn--sm {
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+.console-overlays .chip {
+  padding: 1px 7px;
+  border: 0;
+  border-radius: 999px;
+  font-size: 11.5px;
+}
+
+.console-overlays .chip--teal {
+  color: var(--cx-ok);
+  background: var(--cx-ok-soft);
+}
+
+.console-overlays .chip--violet {
+  color: var(--cx-accent);
+  background: var(--cx-accent-soft);
+}
+
+.console-overlays .chip--amber {
+  color: var(--cx-warn);
+  background: var(--cx-warn-soft);
+}
+
+.console-overlays .chip--coral {
+  color: var(--cx-danger);
+  background: var(--cx-danger-soft);
+}
+
+.console-overlays .chip--neutral {
+  color: var(--cx-text-3);
+  background: var(--cx-surface-2);
+}
+
+.console-overlays .chip--ink {
+  color: var(--cx-info);
+  background: var(--cx-info-soft);
+}
+
+.console-overlays .field__label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--cx-text);
+}
+
+.console-overlays .field__hint {
+  font-size: 11.5px;
+  color: var(--cx-text-3);
+}
+
+.console-overlays .field__error {
+  font-size: 11.5px;
+  color: var(--cx-danger);
+}
+
+.console-overlays input,
+.console-overlays select,
+.console-overlays textarea {
+  padding: 5px 9px;
+  border: 1px solid var(--cx-line-2);
+  border-radius: 6px;
+  background: var(--cx-surface);
+  font: inherit;
+  color: inherit;
+}
+
+.console-overlays .detail-note {
+  color: var(--cx-text-3);
+  font-size: 12px;
+}
+
+.console-overlays .detail-id {
+  font-size: 11.5px;
+  color: var(--cx-text-3);
+  border: 1px solid var(--cx-line);
+  border-radius: 4px;
+  padding: 0 5px;
+  background: var(--cx-surface-2);
+}
+
+.console-overlays .link-pill {
+  border: 1px solid var(--cx-line);
+  border-radius: 7px;
+  background: var(--cx-surface);
+}
+
+.console-overlays .completion-panel {
+  border: 1px solid var(--cx-line);
+  border-radius: 8px;
+  background: var(--cx-surface-2);
+}
+
+/* 提示条：浮层桥接只换了底色，旧样式表给的是浅色文字（为深色底准备），
+   叠成白底白字就看不见了。这里把前景、图标、关闭按钮一并按浅色重新定义。 */
+.console-overlays .toast {
+  border: 1px solid var(--cx-line-2);
+  border-radius: 10px;
+  background: var(--cx-surface);
+  color: var(--cx-text);
+  box-shadow: var(--cx-shadow-3);
+}
+
+.console-overlays .toast__message {
+  color: var(--cx-text);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.console-overlays .toast__icon {
+  color: var(--cx-text-2);
+}
+
+.console-overlays .toast--success .toast__icon {
+  color: var(--cx-ok);
+}
+
+.console-overlays .toast--info .toast__icon {
+  color: var(--cx-info);
+}
+
+.console-overlays .toast .btn--quiet {
+  border-color: var(--cx-line);
+  color: var(--cx-text-3);
+}
+
+.console-overlays .toast .btn--quiet:hover:not(:disabled) {
+  background: var(--cx-surface-2);
+  color: var(--cx-text);
+}
+
+.cx-workspace__feedback {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 20px 0;
+}
+
+.cx-workspace .banner {
+  display: flex;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+
+.cx-workspace .banner--danger {
+  background: var(--cx-danger-soft);
+  border-color: #fecdd3;
+  color: #9f1239;
+}
+
+.cx-workspace .banner--warn {
+  background: var(--cx-warn-soft);
+  border-color: #fde68a;
+  color: #92400e;
+}
+
+.cx-workspace .banner--info {
+  background: var(--cx-info-soft);
+  border-color: #bae6fd;
+  color: #075985;
+}
+
+.cx-workspace .banner__title {
+  font-weight: 600;
+  margin-bottom: 1px;
+}
+
+.cx-workspace .btn {
+  padding: 6px 12px;
+  border: 1px solid var(--cx-line-2);
+  border-radius: 6px;
+  background: var(--cx-surface);
+  color: var(--cx-text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.cx-workspace .btn--primary {
+  background: var(--cx-accent);
+  border-color: var(--cx-accent);
+  color: #fff;
+}
+
+.cx-table td[data-label="状态"],
+.cx-table td[data-label="类型"],
+.cx-table td[data-label="优先级"],
+.cx-table td[data-label="预期"],
+.cx-table td[data-label="工作项"],
+.cx-table td[data-label="依赖"],
+.cx-table td[data-label="更新"] {
+  white-space: nowrap;
+}
+
+/* 密表用固定布局：标题列限宽，子行截断，避免自动布局把其余列挤出可视区。 */
+.cx-table {
+  table-layout: fixed;
+}
+
+.cx-table td[data-label="工作项"]:first-child,
+.cx-table td[data-label="简报"]:first-child {
+  width: 42%;
+}
+
+.cx-table .cx-cell-title,
+.cx-table .cx-cell-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cx-table .cx-cell-title {
+  white-space: nowrap;
+}
+
+@media (max-width: 860px) {
+  .cx-table td[data-label],
+  .cx-table td[data-label="工作项"]:first-child,
+  .cx-table td[data-label="简报"]:first-child {
+    width: 100%;
+  }
+
+  .cx-table .cx-cell-title {
+    white-space: normal;
+  }
+}
+
+/* I031 — delivery views: depth, state rhythm and the reserved I032 slots ----- */
+
+.cx-card {
+  box-shadow: var(--cx-shadow-1);
+  transition:
+    border-color 160ms var(--cx-ease),
+    box-shadow 160ms var(--cx-ease);
+}
+
+.cx-card:hover {
+  border-color: var(--cx-line-2);
+  box-shadow: var(--cx-shadow-2);
+}
+
+.cx-list__row {
+  text-decoration: none;
+  color: inherit;
+  transition:
+    background-color 140ms var(--cx-ease),
+    border-color 140ms var(--cx-ease),
+    transform 140ms var(--cx-ease);
+}
+
+.cx-list__row.is-clickable:hover {
+  transform: translateX(1px);
+}
+
+.cx-list__row.is-clickable:active {
+  transform: none;
+}
+
+.cx-list__title--plain {
+  font-weight: 400;
+}
+
+.cx-list__progress {
+  display: block;
+  margin-top: 5px;
+}
+
+.cx-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cx-block-gap {
+  margin-top: 10px;
+}
+
+.cx-progress-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+
+.cx-cell-inline {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+/* Figures ------------------------------------------------------------------ */
+
+.cx-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.cx-stat {
+  position: relative;
+  padding: 10px 12px 11px;
+  border: 1px solid var(--cx-line);
+  border-radius: var(--cx-radius-lg);
+  background: linear-gradient(180deg, #fff, #fbfaf9);
+  box-shadow: var(--cx-shadow-1);
+  overflow: hidden;
+}
+
+.cx-stat::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  background: var(--cx-line-2);
+}
+
+.cx-stat__label {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--cx-text-3);
+}
+
+.cx-stat__value {
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+.cx-stat__hint {
+  font-size: 11.5px;
+  color: var(--cx-text-3);
+}
+
+.cx-stat__value--accent {
+  color: var(--cx-accent);
+}
+
+.cx-stat__value--info {
+  color: var(--cx-info);
+}
+
+.cx-stat__value--ok {
+  color: var(--cx-ok);
+}
+
+.cx-stat__value--warn {
+  color: var(--cx-warn);
+}
+
+.cx-stat__value--danger {
+  color: var(--cx-danger);
+}
+
+.cx-stat__value--mute {
+  color: var(--cx-text-2);
+}
+
+.cx-stat--accent::before {
+  background: var(--cx-accent);
+}
+
+.cx-stat--info::before {
+  background: var(--cx-info);
+}
+
+.cx-stat--ok::before {
+  background: var(--cx-ok);
+}
+
+.cx-stat--warn::before {
+  background: var(--cx-warn);
+}
+
+.cx-stat--danger::before {
+  background: var(--cx-danger);
+}
+
+/* Empty state -------------------------------------------------------------- */
+
+.cx-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.cx-empty__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  border: 1px dashed var(--cx-line-2);
+  background: var(--cx-surface-2);
+  color: var(--cx-text-3);
+}
+
+.cx-empty__body {
+  max-width: 44ch;
+}
+
+.cx-empty__action {
+  margin-top: 10px;
+}
+
+/* Banners ------------------------------------------------------------------ */
+
+.cx-banner__icon {
+  flex: none;
+  margin-top: 1px;
+}
+
+.cx-banner__copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.cx-banner__message {
+  overflow-wrap: anywhere;
+}
+
+.cx-banner__meta {
+  font-family: var(--cx-mono);
+  font-size: 11px;
+  opacity: 0.75;
+  margin-top: 2px;
+}
+
+.cx-banner__action {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+
+.cx-banner--warn .cx-banner__icon,
+.cx-banner--danger .cx-banner__icon {
+  color: currentcolor;
+}
+
+/* Lineage ------------------------------------------------------------------ */
+
+.cx-lineage__node {
+  transition: background-color 140ms var(--cx-ease);
+}
+
+.cx-lineage__node.is-current {
+  box-shadow: inset 0 -2px 0 var(--cx-accent);
+}
+
+.cx-lineage__here {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--cx-accent);
+  color: #fff;
+  font-size: 10px;
+  letter-spacing: 0;
+}
+
+.cx-lineage__step {
+  display: flex;
+  align-items: center;
+}
+
+/* Thread ------------------------------------------------------------------- */
+
+.cx-stage {
+  transition: background-color 160ms var(--cx-ease);
+}
+
+.cx-stage.is-current {
+  background: linear-gradient(180deg, var(--cx-accent-soft), transparent 70%);
+}
+
+.cx-stage.is-current .cx-stage__node {
+  border-color: var(--cx-accent);
+  color: var(--cx-accent);
+  box-shadow: 0 0 0 4px var(--cx-accent-soft);
+  animation: cx-pulse 2.4s var(--cx-ease) infinite;
+}
+
+@keyframes cx-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(79 70 229 / 28%);
+  }
+
+  50% {
+    box-shadow: 0 0 0 6px rgb(79 70 229 / 0%);
+  }
+}
+
+/* Tables ------------------------------------------------------------------- */
+
+.cx-table--dense td {
+  padding: 5px 12px;
+}
+
+.cx-table--dense .cx-cell-sub {
+  margin-top: 0;
+}
+
+.cx-table tbody tr.is-clickable {
+  transition: background-color 120ms var(--cx-ease);
+}
+
+.cx-table tbody tr.is-clickable:focus-visible {
+  outline: 2px solid var(--cx-accent);
+  outline-offset: -2px;
+}
+
+/* A row that opens a drawer is a pointer affordance; the row title is the
+   control that makes the same drawer reachable from the keyboard. It keeps the
+   cell typography (`.cx-cell-title` still owns the weight, the ellipsis and the
+   nowrap) and adds only what a button needs to look like the text it replaces.
+   Nothing here touches `font`, so the title weight survives. */
+.cx-row-action {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cx-row-action:hover {
+  color: var(--cx-accent);
+  text-decoration: underline;
+}
+
+/* Release partition -------------------------------------------------------- */
+
+.cx-partition {
+  margin-top: 6px;
+}
+
+.cx-partition > summary {
+  cursor: pointer;
+  font-size: 12px;
+  list-style-position: inside;
+}
+
+.cx-partition__grid {
+  margin-top: 8px;
+}
+
+/* 展开的分区就是发布实体的详情体，链路条固定在它顶部（AC02）。 */
+.cx-partition__lineage {
+  margin-top: 8px;
+}
+
+/* Reserved for I032: pager and density slots of the shared template --------- */
+
+.cx-page__foot {
+  margin-top: 14px;
+}
+
+.cx-pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--cx-line);
+  border-radius: 8px;
+  background: var(--cx-surface);
+  color: var(--cx-text-3);
+  font-size: 12px;
+}
+
+.cx-pager__meta {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.cx-badge--blocked {
+  box-shadow: inset 0 0 0 1px rgb(190 18 60 / 18%);
+}
+
+/* Responsive --------------------------------------------------------------- */
+
+@media (max-width: 860px) {
+  .cx-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cx-stage.is-current .cx-stage__node {
+    animation: none;
+  }
+}
+
+
+/* I032: grouped rows and compact density for large item sets. */
+.cx-group-row td {
+  background: var(--cx-surface-2);
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--cx-text-2);
+  padding: 6px 10px;
+  border-top: 1px solid var(--cx-line);
+}
+.cx-tablewrap.is-compact .cx-table td {
+  padding: 4px 8px;
+}
+.cx-tablewrap.is-compact .cx-cell-sub {
+  display: none;
+}
+button.cx-chip {
+  cursor: pointer;
+  font: inherit;
+}
+button.cx-chip:hover {
+  border-color: var(--cx-accent);
+  color: var(--cx-accent);
+}
+
+/* 工作项依赖图 — 可拖拽画板 ------------------------------------------------ */
+
+.cx-graph {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--cx-line);
+  border-radius: var(--cx-radius-lg);
+  background: var(--cx-surface);
+  box-shadow: var(--cx-shadow-1);
+  overflow: hidden;
+}
+
+/* 自上而下的画板：视口至少撑满首屏剩余高度，层数更多时随内容向下生长。 */
+.cx-md--graph .cx-graph__viewport {
+  min-height: clamp(360px, calc(100vh - 430px), 760px);
+}
+
+.cx-graph__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--cx-line);
+  background: linear-gradient(180deg, #fff, var(--cx-surface-2));
+}
+
+.cx-graph__caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--cx-text-3);
+  font-size: 12px;
+}
+
+.cx-graph__count {
+  color: var(--cx-text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cx-graph__reset {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid var(--cx-line-2);
+  border-radius: 999px;
+  background: var(--cx-surface);
+  color: var(--cx-text-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    border-color 140ms var(--cx-ease),
+    color 140ms var(--cx-ease);
+}
+
+.cx-graph__reset:hover:not(:disabled) {
+  border-color: var(--cx-accent-line);
+  color: var(--cx-accent);
+}
+
+.cx-graph__reset:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.cx-graph__note {
+  flex: none;
+  margin: 0;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--cx-line);
+  background: var(--cx-warn-soft);
+  color: var(--cx-warn);
+  font-size: 12px;
+}
+
+/* 画布本体：点阵铺满视口，内容整层平移；节点与连线都在里面。 */
+.cx-graph__viewport {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  background-color: var(--cx-surface);
+  background-image: radial-gradient(var(--cx-line) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.cx-graph.is-dragging .cx-graph__viewport {
+  cursor: grabbing;
+}
+
+.cx-graph__pan {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* 层数少的画布水平居中；至少铺满视口高度，分层底色不悬在半空。 */
+.cx-graph__canvas {
+  position: relative;
+  margin: 0 auto;
+  min-height: 100%;
+}
+
+/* 每层一条横向底带，上方留出层名，空白画布也有结构感。 */
+.cx-graph__band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border: 1px solid rgba(199, 210, 254, 0.7);
+  border-radius: 14px;
+  background: linear-gradient(
+    180deg,
+    rgba(79, 70, 229, 0.06),
+    rgba(79, 70, 229, 0.015)
+  );
+  pointer-events: none;
+}
+
+.cx-graph__band:nth-child(even) {
+  border-color: var(--cx-line);
+  background: linear-gradient(
+    180deg,
+    rgba(148, 163, 184, 0.1),
+    rgba(148, 163, 184, 0.025)
+  );
+}
+
+.cx-graph__band--external {
+  border-style: dashed;
+  border-color: var(--cx-line-2);
+  background: transparent;
+}
+
+/* 层名做成小胶囊并带数量，空白画布上也能一眼找到层级。 */
+.cx-graph__band span {
+  position: absolute;
+  top: 5px;
+  left: 12px;
+  padding: 2px 9px;
+  border: 1px solid var(--cx-line);
+  border-radius: 999px;
+  background: var(--cx-surface);
+  color: var(--cx-text-2);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.45;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.cx-graph__band--external span {
+  border-style: dashed;
+  color: var(--cx-text-3);
+}
+
+.cx-graph__edges {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.cx-graph__slot {
+  position: absolute;
+}
+
+.cx-edge {
+  fill: none;
+  stroke: var(--cx-text-3);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  transition:
+    opacity 180ms var(--cx-ease),
+    stroke-width 180ms var(--cx-ease);
+}
+
+.cx-edge--blocked {
+  stroke: var(--cx-danger);
+  stroke-dasharray: 5 4;
+}
+
+.cx-edge--active {
+  stroke: var(--cx-accent);
+  stroke-dasharray: 6 6;
+}
+
+/* Highlighting thickens an edge but never repaints it: a hot blocked edge stays
+   red and dashed, otherwise the highlight would erase the reason it is blocked. */
+.cx-edge.is-hot {
+  stroke-width: 2.6;
+}
+
+.cx-edge.is-hot:not(.cx-edge--blocked) {
+  stroke: var(--cx-accent);
+}
+
+.cx-edge.is-dim {
+  opacity: 0.24;
+}
+
+/* 节点：状态色侧条 + 两行标题 + 状态/优先级；拖拽与双击都在这里。 */
+.cx-node {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  padding: 10px 12px 9px 16px;
+  border: 1px solid var(--cx-line-2);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fff, #fbfcfe);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: grab;
+  overflow: hidden;
+  transition:
+    border-color 150ms var(--cx-ease),
+    box-shadow 150ms var(--cx-ease),
+    transform 150ms var(--cx-ease),
+    opacity 180ms var(--cx-ease);
+}
+
+.cx-node:active {
+  cursor: grabbing;
+}
+
+.cx-node::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--cx-line-2);
+}
+
+.cx-node--todo {
+  background: linear-gradient(180deg, #fff, #fffbf2);
+}
+
+.cx-node--todo::before {
+  background: var(--cx-warn);
+}
+
+.cx-node--in_progress {
+  background: linear-gradient(180deg, #fff, #f6f5ff);
+}
+
+.cx-node--in_progress::before {
+  background: var(--cx-accent);
+}
+
+.cx-node--done {
+  background: linear-gradient(180deg, #fff, #f4fbf9);
+}
+
+.cx-node--done::before {
+  background: var(--cx-ok);
+}
+
+.cx-node--cancelled {
+  background: linear-gradient(180deg, #fff, var(--cx-surface-2));
+}
+
+.cx-node--cancelled::before {
+  background: var(--cx-text-3);
+}
+
+.cx-node:hover {
+  border-color: var(--cx-accent-line);
+  box-shadow: var(--cx-shadow-2);
+  transform: translateY(-1px);
+}
+
+.cx-node:focus-visible {
+  outline: 2px solid var(--cx-accent);
+  outline-offset: 2px;
+}
+
+.cx-node.is-blocked {
+  border-color: #fecdd3;
+  background: linear-gradient(180deg, #fff, var(--cx-danger-soft));
+}
+
+.cx-node.is-blocked::before {
+  background: var(--cx-danger);
+}
+
+.cx-node.is-hot {
+  border-color: var(--cx-accent);
+  box-shadow:
+    0 0 0 3px var(--cx-accent-soft),
+    var(--cx-shadow-2);
+}
+
+.cx-node.is-open {
+  box-shadow:
+    0 0 0 2px var(--cx-accent),
+    var(--cx-shadow-2);
+}
+
+.cx-node.is-dim {
+  opacity: 0.38;
+}
+
+.cx-node--external {
+  border-style: dashed;
+  background: var(--cx-surface-2);
+  color: var(--cx-text-2);
+  box-shadow: none;
+}
+
+.cx-node--external::before {
+  background: var(--cx-line-2);
+}
+
+.cx-node__head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.cx-node__spacer {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cx-node__title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  min-height: 2.8em;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--cx-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.cx-node__meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.cx-node__links {
+  flex: none;
+  margin-left: auto;
+  color: var(--cx-text-3);
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.cx-node__tag {
+  flex: none;
+  padding: 0 5px;
+  border: 1px dashed var(--cx-line-2);
+  border-radius: 999px;
+  color: var(--cx-text-3);
+  font-size: 10px;
+  line-height: 16px;
+}
+
+.cx-graph__foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-top: 1px solid var(--cx-line);
+  background: var(--cx-surface-2);
+  color: var(--cx-text-3);
+  font-size: 12px;
+}
+
+.cx-graph__legend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cx-graph__legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cx-graph__legend .cx-rowdot {
+  width: 7px;
+  height: 7px;
+}
+
+.cx-legend-blocked {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cx-danger);
+}
+
+.cx-graph__hint {
+  color: var(--cx-text-3);
+}
+
+.cx-graph__status {
+  margin-left: auto;
+  color: var(--cx-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.cx-graph__open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cx-accent);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cx-graph__open:hover {
+  text-decoration: underline;
+}
+
+/* I034 slice 3 — motion ----------------------------------------------------- */
+/* Motion is state and feedback only (Console). Every animated class hook
+   below is applied from `views/motion.ts` while motion is allowed, so a
+   reduced-motion session carries none of them; the block at the end of this
+   section is the second line of defence. Only long-established CSS is used
+   here: no view transitions, no registered custom properties, no nesting, no
+   scroll-driven timelines and no relational pseudo-class selectors. */
+
+/* An in-progress edge is dashed whether or not it moves, so the state reads
+   the same in a reduced-motion session — only still. The offset travels from
+   the dependency towards the dependent, which is the direction that unblocks. */
+.cx-edge--active {
+  stroke-dasharray: 6 6;
+}
+
+.cx-graph.is-animated .cx-edge--active {
+  animation: cx-flow 2.6s linear infinite;
+}
+
+/* A blocked edge keeps its red dash and only breathes slowly: never a blink. */
+.cx-graph.is-animated .cx-edge--blocked {
+  animation: cx-edge-pulse 3.4s ease-in-out infinite;
+}
+
+@keyframes cx-flow {
+  from {
+    stroke-dashoffset: 12;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes cx-edge-pulse {
+  0%,
+  100% {
+    stroke-opacity: 1;
+  }
+
+  50% {
+    stroke-opacity: 0.5;
+  }
+}
+
+/* Lineage — the four segments reveal in a short stagger when a detail opens,
+   and the current one gets a single accent sweep. */
+.cx-lineage.is-revealing .cx-lineage__node {
+  animation: cx-rise 200ms var(--cx-ease) both;
+}
+
+.cx-lineage.is-revealing .cx-lineage__node:nth-child(2) {
+  animation-delay: 45ms;
+}
+
+.cx-lineage.is-revealing .cx-lineage__node:nth-child(3) {
+  animation-delay: 90ms;
+}
+
+.cx-lineage.is-revealing .cx-lineage__node:nth-child(4) {
+  animation-delay: 135ms;
+}
+
+.cx-lineage.is-revealing .cx-lineage__node.is-current {
+  position: relative;
+  overflow: hidden;
+}
+
+.cx-lineage.is-revealing .cx-lineage__node.is-current::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgb(79 70 229 / 18%), transparent);
+  transform: translateX(-100%);
+  animation: cx-sweep 260ms var(--cx-ease) 140ms 1 both;
+}
+
+@keyframes cx-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* Release checks — progress settles, a newly satisfied check confirms once and
+   a failing one settles once. Neither loops. */
+.cx-progress--check .cx-progress__fill {
+  transition: width 240ms var(--cx-ease);
+}
+
+.cx-check.is-just-ok {
+  animation: cx-check-ok 220ms var(--cx-ease) 1;
+}
+
+.cx-check.is-just-failed {
+  animation: cx-check-fail 240ms var(--cx-ease) 1;
+}
+
+@keyframes cx-check-ok {
+  from {
+    background-color: var(--cx-ok-soft);
+  }
+
+  to {
+    background-color: var(--cx-surface);
+  }
+}
+
+@keyframes cx-check-fail {
+  0% {
+    background-color: var(--cx-danger-soft);
+    transform: none;
+  }
+
+  25% {
+    transform: translateX(-2px);
+  }
+
+  50% {
+    transform: translateX(2px);
+  }
+
+  75% {
+    transform: translateX(-1px);
+  }
+
+  100% {
+    background-color: var(--cx-surface);
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cx-edge,
+  .cx-node,
+  .cx-lineage__node,
+  .cx-check,
+  .cx-progress__fill {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .cx-graph.is-animated .cx-edge--active,
+  .cx-graph.is-animated .cx-edge--blocked {
+    animation: none !important;
+  }
+
+  .cx-lineage.is-revealing .cx-lineage__node.is-current::after {
+    content: none !important;
+  }
+}
+
+/* I034 slice 4a — the mobile shell ------------------------------------------ */
+/* The bottom bar carries the primary tabs; everything else — the manager-only
+   sections, the workspace switcher and the disconnect action — lives in the 更多
+   sheet, which is the only reason the rail can stay hidden on a phone. The sheet
+   and the command panel are plain fixed flex boxes: no experimental CSS, no new
+   animation, and nothing here touches the desktop layout. */
+
+.cx-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.cx-sheet__scrim {
+  position: absolute;
+  inset: 0;
+  background: rgb(20 20 19 / 45%);
+}
+
+.cx-sheet__panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(420px, 100vw);
+  max-width: 100vw;
+  height: 100%;
+  overflow: hidden;
+  background: var(--cx-surface);
+  border-left: 1px solid var(--cx-line-2);
+  box-shadow: var(--cx-shadow-3);
+}
+
+.cx-sheet__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+  border-bottom: 1px solid var(--cx-line);
+}
+
+.cx-sheet__title {
+  font-weight: 600;
+}
+
+.cx-sheet__close {
+  margin-left: auto;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.cx-sheet__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px 10px calc(14px + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.cx-sheet .cx-nav__item {
+  min-height: 44px;
+}
+
+.cx-sheet .cx-project {
+  min-height: 44px;
+}
+
+.cx-sheet__foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--cx-line);
+}
+
+.cx-sheet__foot .cx-btn {
+  min-height: 44px;
+  justify-content: center;
+}
+
+.cx-sheet__note {
+  color: var(--cx-text-3);
+  font-size: 11.5px;
+}
+
+/* The command panel gains a close control so a touch surface that has no
+   Escape key still has an obvious way out. */
+.cx-cmd__head {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--cx-line);
+}
+
+.cx-cmd__head .cx-cmd__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-bottom: 0;
+}
+
+.cx-cmd__close {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-left: 1px solid var(--cx-line);
+  color: var(--cx-text-2);
+  font-size: 12.5px;
+}
+
+.cx-cmd__close:hover {
+  background: var(--cx-surface-2);
+  color: var(--cx-text);
+}
+
+@media (max-width: 860px) {
+  /* 更多 opens as a full-viewport sheet, exactly like the drawers. */
+  .cx-sheet {
+    justify-content: stretch;
+  }
+
+  .cx-sheet__panel {
+    width: 100vw;
+    border-left: 0;
+    box-shadow: none;
+  }
+
+  /* The command panel and the workspace switcher become full-viewport sheets
+     with a scrollable list instead of a centred card with a 340px body. */
+  .cx-overlay {
+    align-items: stretch;
+    padding: 0;
+  }
+
+  .cx-panel {
+    display: flex;
+    flex-direction: column;
+    max-width: none;
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .cx-panel__head,
+  .cx-panel__foot {
+    flex: none;
+  }
+
+  .cx-panel__foot {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding-bottom: calc(7px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .cx-panel__body {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    overscroll-behavior: contain;
+  }
+
+  .cx-cmd__input {
+    min-height: 44px;
+    /* 16px keeps iOS Safari from zooming the viewport on focus. */
+    font-size: 16px;
+  }
+
+  .cx-cmd__item {
+    min-height: 44px;
+  }
+
+  .cx-overlay .cx-btn,
+  .cx-overlay .cx-input,
+  .cx-overlay .cx-select {
+    min-height: 44px;
+  }
+
+  .cx-wsp__rowmain {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  /* At this width the panel is already a full-viewport sheet with its own
+     height; the desktop cap would leave a strip of overlay below it. */
+  .cx-wsp {
+    max-height: none;
+  }
+
+  .cx-wsp__rowmeta {
+    display: none;
+  }
+
+  .cx-wsp__confirm {
+    flex-wrap: wrap;
+  }
+
+  .cx-wsp__confirmactions {
+    margin-left: 0;
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  /* The right-hand detail drawer and every dialog fill the viewport. */
+  .console-overlays .drawer,
+  .console-overlays .drawer--wide {
+    width: 100vw;
+    max-width: 100vw;
+    border-left: 0;
+    box-shadow: none;
+  }
+
+  .console-overlays .drawer__header {
+    padding: 10px 14px 10px;
+  }
+
+  .console-overlays .drawer__topline {
+    gap: 8px;
+  }
+
+  .console-overlays .drawer__close {
+    min-width: 44px;
+    min-height: 44px;
+    margin-right: -6px;
+  }
+
+  .console-overlays .drawer__title {
+    font-size: 18px;
+  }
+
+  .console-overlays .drawer__body {
+    padding: 12px 14px 20px;
+    overscroll-behavior: contain;
+  }
+
+  .console-overlays .drawer__footer {
+    padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .console-overlays .drawer__actions {
+    gap: 8px;
+  }
+
+  /* `.cx-lineage` is a scroll container (`overflow: hidden`), so its automatic
+     minimum height is zero and the flex column of the drawer body squeezes the
+     wrapped second row out of the box on a short viewport. */
+  .console-overlays .cx-lineage {
+    flex: none;
+  }
+
+  .console-overlays .btn {
+    min-height: 44px;
+  }
+
+  .console-overlays input,
+  .console-overlays select,
+  .console-overlays textarea {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .console-overlays textarea {
+    min-height: 96px;
+  }
+
+  .cx-drawer {
+    width: 100vw;
+    max-width: 100vw;
+    border-left: 0;
+    box-shadow: none;
+  }
+
+  .cx-drawer__head {
+    padding: 10px 12px;
+  }
+
+  .cx-drawer__body {
+    padding: 12px;
+    overscroll-behavior: contain;
+  }
+
+  .cx-drawer__foot {
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .cx-drawer .cx-btn,
+  .cx-drawer .cx-input,
+  .cx-drawer .cx-select {
+    min-height: 44px;
+  }
+
+  .cx-drawer .cx-btn--sm {
+    min-width: 44px;
+  }
+
+  /* A full-viewport sheet must not let a drag on its backdrop scroll the page
+     behind it; the sheet's own scroll container keeps `overscroll-behavior`
+     so a flick at its edge does not chain either. */
+  .drawer-scrim,
+  .cx-drawer-backdrop,
+  .cx-sheet__scrim {
+    touch-action: none;
+  }
+}
+
+/* I034 slice 4b-1 — responsive tables, toolbars and the item view modes ------- */
+/* One mechanism, applied by the stylesheet alone:
+     1. every `<td>` carries a static Chinese `data-label` (see `TableCell`);
+     2. at <= 860px the same table DOM is laid out as stacked cards and each
+        cell prints `attr(data-label)` in front of its value;
+     3. a table whose header row owns a batch control adds
+        `cx-table--head-control`, which keeps one compact header row — the first
+        `<th>` only — above the cards so the control stays reachable;
+     4. `tr[hidden]` stays `display: none` in every state.
+   Nothing below adds markup, animation or an experimental CSS feature: no
+   `:has()`, no nesting, no registered properties, no view transitions. */
+
+@media (max-width: 860px) {
+  /* ---- Touch targets --------------------------------------------------- */
+  /* Scoped to `.cx-page`, the template every view renders through, so the
+     legacy overlay DOM keeps its own sizing rules. */
+  .cx-page .cx-btn,
+  .cx-page .cx-input,
+  .cx-page .cx-select,
+  .cx-page .cx-seg__btn,
+  .cx-page .cx-chip {
+    min-height: 44px;
+  }
+
+  .cx-page .cx-btn,
+  .cx-page .cx-seg__btn,
+  .cx-page .cx-chip {
+    min-width: 44px;
+    justify-content: center;
+  }
+
+  .cx-page .cx-input,
+  .cx-page .cx-select {
+    min-width: 0;
+    max-width: 100%;
+    /* 16px keeps iOS Safari from zooming the viewport when a field takes focus. */
+    font-size: 16px;
+  }
+
+  /* Only anchors: a `<summary class="cx-link">` must keep `display: list-item`
+     or the disclosure triangle of its `<details>` disappears. */
+  .cx-page a.cx-link {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  /* 需求卡片的折叠摘要本身就是整行的展开入口，同样要满足 44px 触控目标。 */
+  .cx-page .cx-collapsed-hint {
+    min-height: 44px;
+  }
+
+  /* A `<details>` summary is a control too, and it keeps its own marker. */
+  .cx-page summary {
+    min-height: 44px;
+  }
+
+  /* A native checkbox cannot be enlarged without losing its tick, so the input
+     itself becomes the 44px hit area and draws its own 16px box. `appearance:
+     none` on a checkbox has been supported for years in every target browser,
+     and the pseudo-elements below are ordinary box decoration. */
+  .cx-page input[type="checkbox"] {
+    position: relative;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    appearance: none;
+    -webkit-appearance: none;
+    cursor: pointer;
+  }
+
+  .cx-page input[type="checkbox"]::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 16px;
+    height: 16px;
+    margin: -8px 0 0 -8px;
+    border: 1px solid var(--cx-line-2);
+    border-radius: 4px;
+    background: var(--cx-surface);
+  }
+
+  .cx-page input[type="checkbox"]:checked::before {
+    border-color: var(--cx-accent);
+    background: var(--cx-accent);
+  }
+
+  .cx-page input[type="checkbox"]:checked::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 4px;
+    height: 8px;
+    margin: -5px 0 0 -2px;
+    border: solid #fff;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+
+  .cx-page input[type="checkbox"]:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  /* ---- Toolbar rows ---------------------------------------------------- */
+  .cx-toolbar,
+  .cx-filters,
+  .cx-cell-inline,
+  .cx-pager,
+  .cx-card__head,
+  .cx-card__actions,
+  .cx-head__actions,
+  .cx-graph__head,
+  .cx-graph__foot {
+    flex-wrap: wrap;
+  }
+
+  /* A 44px control next to its text centres on it; baseline alignment would
+     hang the text under the control. */
+  .cx-page .cx-cell-inline {
+    align-items: center;
+  }
+
+  /* The trailing meta line is pushed to the right on desktop; on a phone it
+     takes its own row instead of squeezing the controls next to it. */
+  .cx-toolbar__meta,
+  .cx-graph__hint,
+  .cx-graph__status,
+  .cx-pager__meta {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .cx-filters .cx-input[type="search"] {
+    flex: 1 1 160px;
+  }
+
+  .cx-pager {
+    row-gap: 6px;
+  }
+
+  /* ---- Card layout of the responsive table ----------------------------- */
+  /* The header row only survives when it carries a control; the other five
+     `<th>` stay in the DOM and out of the layout, so the six-column contract
+     is untouched. */
+  .cx-table--head-control thead {
+    display: block;
+  }
+
+  .cx-table--head-control thead tr {
+    display: flex;
+    align-items: center;
+    margin-bottom: 6px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .cx-table--head-control thead th {
+    position: static;
+    display: none;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    z-index: auto;
+  }
+
+  .cx-table--head-control thead th:first-child {
+    display: flex;
+    align-items: center;
+    padding-left: 4px;
+  }
+
+  .cx-table--head-control thead th .cx-cell-inline {
+    align-items: center;
+  }
+
+  /* A group header is a section title between cards, not a card of its own. */
+  .cx-table tr.cx-group-row {
+    margin: 10px 0 2px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .cx-table tr.cx-group-row td {
+    display: block;
+    padding: 4px 2px;
+    background: transparent;
+  }
+
+  .cx-table tr.cx-group-row td::before {
+    content: none;
+  }
+
+  /* Dense tables keep the card rhythm instead of the desktop row padding. */
+  .cx-table.cx-table--dense td,
+  .cx-tablewrap.is-compact .cx-table td {
+    padding: 2px 12px;
+  }
+
+  /* The desktop table keeps its short columns on one line; a card has room for
+     the whole value, so the nowrap those columns rely on is lifted here. */
+  .cx-table td[data-label] {
+    white-space: normal;
+  }
+
+  /* The 44px checkbox next to a row title must sit on the title's centre line. */
+  .cx-table td .cx-cell-inline {
+    align-items: center;
+  }
+
+  /* The row-selection checkbox and the row title are one unit: the title block
+     shrinks and wraps instead of pushing the checkbox onto a line of its own. */
+  .cx-table td .cx-cell-inline--select {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+  }
+
+  /* A card holds its whole sub-line instead of clamping it to one ellipsised
+     row: on a phone the clamp would hide the ID tag behind the objective. This
+     has to come after the desktop truncation rule further up the file. */
+  .cx-table .cx-cell-sub {
+    display: block;
+    -webkit-line-clamp: unset;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+  }
+
+  /* A marker filter is one control: its checkbox must never be pushed onto a
+     line of its own when the filter row runs out of room. */
+  .cx-filters > label.cx-cell-inline {
+    flex: 0 0 auto;
+  }
+
+  /* ---- Dependency graph ------------------------------------------------ */
+  /* The canvas keeps its own pan surface and never widens the page; the
+     header drops its counts so the scope select and reset keep one line. */
+  .cx-md--graph .cx-graph__viewport {
+    min-height: clamp(360px, 60vh, 640px);
+  }
+
+  .cx-graph__count,
+  .cx-graph__legend {
+    display: none;
+  }
+
+  .cx-graph__reset {
+    margin-left: auto;
+  }
+
+  /* Last word on row visibility: no rule above may bring back a filtered-out
+     row. */
+  .cx-table tr[hidden] {
+    display: none;
+  }
+}
+
+/* I034 slice 4b-2 — the governance and settings views on a phone ------------- */
+/* The mechanism is the one slice 4b-1 established; nothing below adds markup,
+   a second table DOM, an animation or an experimental CSS feature. What the
+   governance and settings tables add is long unbreakable references — principal
+   IDs, auth subjects, client / request / correlation IDs, local paths — which
+   the desktop ellipsis would otherwise clip on a card. */
+
+@media (max-width: 860px) {
+  /* The desktop title column truncates to one ellipsised line. A card has room
+     for the whole title, so the clamp is lifted rather than left to hide text. */
+  .cx-table .cx-cell-title {
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  /* The row title is the keyboard and the touch route into a decision drawer,
+     so it is a full touch target like every other control on the page. */
+  .cx-page .cx-row-action {
+    min-height: 44px;
+  }
+
+  /* The token plaintext already breaks anywhere; the surrounding card must not
+     grow a scrollbar of its own on top of it. */
+  .cx-page .cx-card pre {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Tenant administration (#/admin/*)
+ * ------------------------------------------------------------------ */
+
+.cx-admin-loading {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  color: var(--cx-text-3);
+  background: var(--cx-bg);
+}
+
+.cx-admin {
+  min-height: 100vh;
+  background: var(--cx-bg);
+  color: var(--cx-text);
+  display: flex;
+  flex-direction: column;
+}
+
+.cx-admin__top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 24px;
+  border-bottom: 1px solid var(--cx-line);
+  background: var(--cx-surface);
+}
+
+.cx-admin__brand {
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--cx-text-2);
+}
+
+.cx-admin__scope {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--cx-text-3);
+  border: 1px solid var(--cx-line);
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+
+.cx-admin__body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  min-height: 0;
+}
+
+.cx-admin__nav {
+  border-right: 1px solid var(--cx-line);
+  padding: 18px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--cx-surface);
+}
+
+.cx-admin__navitem {
+  text-align: left;
+  border: none;
+  background: none;
+  padding: 9px 12px;
+  border-radius: 8px;
+  color: var(--cx-text-2);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.cx-admin__navitem:hover {
+  background: var(--cx-surface-2);
+}
+
+.cx-admin__navitem.is-active {
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent);
+  font-weight: 600;
+}
+
+.cx-admin__main {
+  padding: 24px clamp(16px, 4vw, 40px) 48px;
+  overflow: auto;
+}
+
+.cx-admin__head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.cx-admin__head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.cx-admin__banner {
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 12.5px;
+  margin-bottom: 14px;
+  border: 1px solid var(--cx-line);
+  background: var(--cx-surface);
+}
+
+.cx-admin__banner.is-error {
+  border-color: var(--cx-danger-line, #fecaca);
+  background: var(--cx-danger-soft, #fef2f2);
+  color: var(--cx-danger, #b91c1c);
+}
+
+.cx-admin__banner.is-ok {
+  border-color: var(--cx-accent-line);
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent);
+}
+
+.cx-admin__invite {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border: 1px dashed var(--cx-accent-line);
+  background: var(--cx-accent-soft);
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+
+.cx-admin__code {
+  font-size: 18px;
+  letter-spacing: 0.14em;
+  margin: 0 10px;
+  color: var(--cx-accent);
+  font-weight: 700;
+}
+
+.cx-admin__muted {
+  color: var(--cx-text-3);
+  font-size: 12px;
+  margin-left: 8px;
+}
+
+.cx-admin__create {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 14px;
+  padding: 16px;
+  margin-bottom: 16px;
+  border: 1px solid var(--cx-line);
+  border-radius: 12px;
+  background: var(--cx-surface);
+}
+
+.cx-admin__filter {
+  max-width: 240px;
+}
+
+.cx-admin__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  background: var(--cx-surface);
+  border: 1px solid var(--cx-line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.cx-admin__table th,
+.cx-admin__table td {
+  text-align: left;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--cx-line);
+  vertical-align: middle;
+}
+
+.cx-admin__table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--cx-text-3);
+  background: var(--cx-surface-2);
+}
+
+.cx-admin__table tr:last-child td {
+  border-bottom: none;
+}
+
+.cx-admin__actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cx-admin__tag {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 11px;
+  border: 1px solid var(--cx-accent-line);
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent);
+}
+
+.cx-admin__tag.is-warn {
+  border-color: #fed7aa;
+  background: #fff7ed;
+  color: #c2410c;
+}
+
+.cx-admin__events {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cx-admin__event {
+  border: 1px solid var(--cx-line);
+  border-radius: 10px;
+  padding: 10px 14px;
+  background: var(--cx-surface);
+}
+
+.cx-admin__eventline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+}
+
+@media (max-width: 860px) {
+  .cx-admin__body {
+    grid-template-columns: 1fr;
+  }
+
+  .cx-admin__nav {
+    flex-direction: row;
+    border-right: none;
+    border-bottom: 1px solid var(--cx-line);
+    overflow-x: auto;
+  }
+
+  .cx-admin__create {
+    grid-template-columns: 1fr;
+  }
+
+  .cx-admin__table {
+    display: block;
+    overflow-x: auto;
+  }
+}
+
+/* ==========================================================================
+   概览与前置资产 — 页面重做
+   深色「下一步」焦点区、带动效的交付脉络、环形就绪度、时间线活动，
+   以及主从式的前置资产列表与阅读面板。
+   只新增类名，不触碰表格响应式契约与焦点环规则。
+   ========================================================================== */
+
+/* 动效：类名只在动效允许时由 JS 挂上，静止态永远可读可操作 --------------- */
+
+@keyframes cx-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.cx-rise {
+  animation: cx-rise 460ms var(--cx-ease) both;
+  animation-delay: calc(var(--cx-i, 0) * 60ms);
+}
+
+@keyframes cx-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.cx-grow-x {
+  transform-origin: left center;
+  animation: cx-grow-x 760ms var(--cx-ease) both;
+}
+
+.cx-progress.cx-grow-x .cx-progress__fill {
+  transform-origin: left center;
+  animation: cx-grow-x 760ms var(--cx-ease) both;
+}
+
+@keyframes cx-sweep {
+  from {
+    stroke-dasharray: 0 400;
+  }
+}
+
+.cx-sweep {
+  animation: cx-sweep 900ms var(--cx-ease) both;
+}
+
+@keyframes cx-hero-glow {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.5;
+  }
+
+  50% {
+    transform: translate3d(6%, -8%, 0) scale(1.14);
+    opacity: 0.8;
+  }
+}
+
+/* 概览：下一步焦点区 ------------------------------------------------------ */
+
+.cx-hero {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  margin-bottom: 16px;
+  border-radius: var(--cx-radius-lg);
+  background: linear-gradient(120deg, #1c1917 0%, #292524 55%, #312e81 100%);
+  color: #fafaf9;
+  box-shadow: var(--cx-shadow-3);
+  overflow: hidden;
+}
+
+.cx-hero--danger {
+  background: linear-gradient(120deg, #1c1917 0%, #3f1219 55%, #7f1d1d 100%);
+}
+
+.cx-hero--warn {
+  background: linear-gradient(120deg, #1c1917 0%, #3b2a0c 55%, #78350f 100%);
+}
+
+.cx-hero__glow {
+  position: absolute;
+  top: -60%;
+  right: -6%;
+  z-index: -1;
+  width: 340px;
+  height: 340px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(129 140 248 / 46%), transparent 62%);
+  filter: blur(18px);
+}
+
+.cx-hero.is-motion .cx-hero__glow {
+  animation: cx-hero-glow 9s ease-in-out infinite;
+}
+
+.cx-hero--danger .cx-hero__glow {
+  background: radial-gradient(circle, rgb(251 113 133 / 42%), transparent 62%);
+}
+
+.cx-hero--warn .cx-hero__glow {
+  background: radial-gradient(circle, rgb(251 191 36 / 34%), transparent 62%);
+}
+
+.cx-hero__icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 11px;
+  background: rgb(255 255 255 / 12%);
+  color: #fff;
+}
+
+.cx-hero__copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.cx-hero__eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: rgb(255 255 255 / 62%);
+}
+
+.cx-hero__title {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-hero__detail {
+  margin-top: 2px;
+  font-size: 12px;
+  color: rgb(255 255 255 / 72%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-hero .cx-hero__action {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 1px solid rgb(255 255 255 / 24%);
+  border-radius: 8px;
+  background: #fff;
+  color: #1c1917;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    transform 140ms var(--cx-ease),
+    background-color 140ms var(--cx-ease);
+}
+
+.cx-hero .cx-hero__action:hover {
+  background: #f5f5f4;
+  transform: translateY(-1px);
+}
+
+/* 概览：交付脉络 ---------------------------------------------------------- */
+
+.cx-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  align-content: start;
+  transition:
+    background-color 160ms var(--cx-ease),
+    box-shadow 160ms var(--cx-ease);
+}
+
+.cx-stage:hover {
+  box-shadow: inset 0 -2px 0 var(--cx-accent);
+}
+
+.cx-stage__node {
+  grid-column: 1 / -1;
+  margin-bottom: 10px;
+  transition:
+    transform 180ms var(--cx-ease),
+    border-color 180ms var(--cx-ease);
+}
+
+.cx-stage:hover .cx-stage__node {
+  transform: scale(1.1);
+}
+
+.cx-stage__label {
+  grid-column: 1;
+  align-self: end;
+  margin-top: 0;
+}
+
+.cx-stage__figure {
+  grid-column: 2;
+  align-self: end;
+  justify-self: end;
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.cx-stage.is-current .cx-stage__figure {
+  color: var(--cx-accent);
+}
+
+.cx-stage__meta {
+  grid-column: 1 / -1;
+  margin-top: 3px;
+}
+
+/* 只有焦点阶段显示下一步：脉络是导航，其余阶段的提示留在无障碍名称里。 */
+.cx-stage__next {
+  grid-column: 1 / -1;
+  display: none;
+}
+
+.cx-stage.is-focus .cx-stage__next {
+  display: block;
+  margin-top: 6px;
+}
+
+/* 概览：里程碑与就绪度 ---------------------------------------------------- */
+
+.cx-inline__push {
+  margin-left: auto;
+}
+
+.cx-ov-objective {
+  color: var(--cx-text-2);
+  font-size: 12.5px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cx-ov-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11.5px;
+  color: var(--cx-text-2);
+}
+
+.cx-ov-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cx-ov-legend li.is-zero {
+  opacity: 0.5;
+}
+
+.cx-ov-legend .cx-mono {
+  color: var(--cx-text-3);
+}
+
+.cx-ov-next {
+  margin-top: 2px;
+}
+
+/* 卡片等高时把收尾块压到底部：留白落在信息之间，而不是堆在卡片末尾。 */
+.cx-overview__milestone,
+.cx-overview__attention {
+  display: flex;
+  flex-direction: column;
+}
+
+.cx-overview__milestone .cx-card__body,
+.cx-overview__attention .cx-card__body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.cx-ov-pin {
+  margin-top: auto;
+  padding-top: 12px;
+}
+
+.cx-ov-foot {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--cx-line);
+}
+
+.cx-ov-gauge {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.cx-ov-gauge__copy {
+  min-width: 0;
+}
+
+.cx-ring {
+  flex: none;
+  width: 68px;
+  height: 68px;
+}
+
+.cx-ring__track {
+  fill: none;
+  stroke: var(--cx-surface-3);
+  stroke-width: 7;
+}
+
+.cx-ring__value {
+  fill: none;
+  stroke: var(--cx-accent);
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+
+.cx-ov-ready {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--cx-line);
+}
+
+/* 图例是可点的：悬停或聚焦时对应的分布段亮起，其余退到背景。 */
+.cx-dist__seg {
+  transition: opacity 180ms var(--cx-ease);
+}
+
+.cx-dist__seg.is-dim {
+  opacity: 0.22;
+}
+
+.cx-dist__item {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 6px;
+  margin: -3px -6px;
+  border-radius: 6px;
+  color: var(--cx-text-2);
+  text-decoration: none;
+  transition:
+    background-color 140ms var(--cx-ease),
+    color 140ms var(--cx-ease);
+}
+
+.cx-dist__item:hover,
+.cx-dist__item.is-active {
+  background: var(--cx-surface-2);
+  color: var(--cx-text);
+}
+
+.cx-dist__item .cx-mono {
+  margin-left: auto;
+  color: var(--cx-text-3);
+}
+
+/* 概览：列表与时间线 ------------------------------------------------------ */
+
+.cx-list__row.is-blocked {
+  border-color: #fecdd3;
+  background: linear-gradient(90deg, var(--cx-danger-soft), var(--cx-surface) 58%);
+}
+
+.cx-list--timeline {
+  gap: 0;
+}
+
+.cx-list--timeline .cx-list__row {
+  position: relative;
+  padding: 6px 8px 6px 26px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+}
+
+.cx-list--timeline .cx-list__row::before {
+  content: "";
+  position: absolute;
+  left: 11px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--cx-line);
+}
+
+.cx-list--timeline .cx-list__row:first-child::before {
+  top: 14px;
+}
+
+.cx-list--timeline .cx-list__row:last-child::before {
+  bottom: calc(100% - 14px);
+}
+
+.cx-list--timeline .cx-list__row:hover {
+  background: var(--cx-surface-2);
+}
+
+.cx-tl__dot {
+  position: absolute;
+  left: 8px;
+  top: 11px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cx-surface);
+  border: 1.5px solid var(--cx-accent-line);
+}
+
+.cx-list--timeline .cx-list__row:first-child .cx-tl__dot {
+  border-color: var(--cx-accent);
+  animation: cx-pulse 2.4s var(--cx-ease) infinite;
+}
+
+/* 时间线：操作历史与前置资产条目（B069/B070） ---------------------------- */
+
+.cx-tl__head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cx-tl__action {
+  color: var(--cx-text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.cx-tl__command {
+  overflow: hidden;
+  color: var(--cx-text-3);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-tl__delta {
+  display: block;
+  margin-top: 2px;
+  color: var(--cx-text-2);
+  font-size: 11.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.cx-tl__meta {
+  display: block;
+  margin-top: 2px;
+  color: var(--cx-text-3);
+  font-size: 11px;
+}
+
+.cx-tl__body {
+  display: block;
+  margin-top: 3px;
+  color: var(--cx-text);
+  font-size: 12.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cx-entry {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--cx-line);
+}
+
+.cx-entry__label {
+  color: var(--cx-text-3);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.cx-entry__input {
+  width: 100%;
+  min-height: 54px;
+  resize: vertical;
+  font: inherit;
+  line-height: 1.6;
+}
+
+.cx-entry__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* 前置资产：链路计数与筛选 ------------------------------------------------ */
+
+.cx-chain {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 1px solid var(--cx-line);
+  border-radius: 999px;
+  background: var(--cx-surface);
+  color: var(--cx-text-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.cx-chain svg {
+  color: var(--cx-line-2);
+}
+
+.cx-input--wide {
+  flex: 1 1 280px;
+  min-width: 220px;
+  max-width: 460px;
+}
+
+/* 前置资产：主从布局 ------------------------------------------------------ */
+
+.cx-md {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.cx-md__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--cx-line);
+  border-radius: var(--cx-radius-lg);
+  background: var(--cx-surface);
+  box-shadow: var(--cx-shadow-1);
+  max-height: calc(100vh - 220px);
+  overflow: auto;
+}
+
+/*
+ * 前置资产可视栏：单次最多呈现约 12 条，其余由列表组件内的滚轮浏览。
+ * 行高约 60px（10px 上下内边距 + 标题/元信息两行），加 2px 行间距与
+ * 6px 容器内边距，12 行约 746px。上限同时受可视窗口高度约束。
+ */
+.cx-md__list--briefs {
+  max-height: min(746px, calc(100vh - 220px));
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.cx-md__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 140ms var(--cx-ease),
+    box-shadow 140ms var(--cx-ease);
+}
+
+.cx-md__row[hidden] {
+  display: none;
+}
+
+.cx-md__row:hover {
+  background: var(--cx-surface-2);
+}
+
+.cx-md__row.is-selected {
+  background: var(--cx-surface-2);
+  box-shadow: inset 3px 0 0 var(--cx-accent);
+}
+
+.cx-md__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cx-line-2);
+}
+
+.cx-md__dot--adopted {
+  background: var(--cx-ok);
+}
+
+.cx-md__dot--discussing,
+.cx-md__dot--shaped {
+  background: var(--cx-accent);
+}
+
+.cx-md__dot--parked {
+  background: var(--cx-warn);
+}
+
+.cx-md__dot--rejected {
+  background: var(--cx-danger);
+}
+
+.cx-md__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cx-md__title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cx-md__name {
+  font-size: 13.5px;
+  font-weight: 550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-md__meta {
+  color: var(--cx-text-3);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-md__chevron {
+  flex: none;
+  color: var(--cx-line-2);
+  transition:
+    transform 140ms var(--cx-ease),
+    color 140ms var(--cx-ease);
+}
+
+.cx-md__row:hover .cx-md__chevron {
+  color: var(--cx-text-3);
+  transform: translateX(2px);
+}
+
+.cx-md__aside {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 320px;
+  padding: 24px;
+  border: 1px dashed var(--cx-line-2);
+  border-radius: var(--cx-radius-lg);
+  background: var(--cx-surface);
+}
+
+/* 前置资产：阅读面板 ------------------------------------------------------ */
+
+.cx-detail {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 120px);
+  border: 1px solid var(--cx-line);
+  border-radius: var(--cx-radius-lg);
+  background: var(--cx-surface);
+  box-shadow: var(--cx-shadow-2);
+  overflow: hidden;
+}
+
+.cx-detail__head {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid var(--cx-line);
+}
+
+.cx-detail__head-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.cx-detail__title {
+  margin-top: 8px;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+
+.cx-detail__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 14px 18px;
+  overflow: auto;
+}
+
+/* 面板正文是滚动容器：任何一节都不许被压扁，链路条尤其不能塌成一条线。 */
+.cx-detail__body > * {
+  flex: none;
+}
+
+.cx-detail__text {
+  color: var(--cx-text-2);
+}
+
+.cx-detail .cx-quote {
+  padding: 12px 14px;
+  border-left-width: 3px;
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+
+.cx-detail__foot {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--cx-line);
+  background: var(--cx-surface-2);
+}
+
+.cx-expect {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cx-expect__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--cx-line);
+  border-radius: 8px;
+  background: var(--cx-surface);
+}
+
+.cx-expect__id {
+  flex: none;
+  padding-top: 2px;
+  font-size: 11px;
+  color: var(--cx-text-3);
+}
+
+.cx-expect__text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 窄屏：阅读面板变成整屏抽屉，列表保持在上方 ----------------------------- */
+
+@media (max-width: 1080px) {
+  .cx-md {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cx-md__list,
+  .cx-md__list--briefs {
+    max-height: none;
+  }
+
+  .cx-detail {
+    position: fixed;
+    inset: 0;
+    z-index: 31;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .cx-chain {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .cx-hero {
+    flex-wrap: wrap;
+  }
+
+  .cx-hero .cx-hero__action {
+    margin-left: 52px;
+  }
+
+  .cx-ring {
+    width: 56px;
+    height: 56px;
+  }
+
+  .cx-stage__figure {
+    font-size: 20px;
+  }
+
+  .cx-md__row {
+    min-height: 44px;
+  }
+
+  .cx-page .cx-dist__item {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cx-rise,
+  .cx-grow-x,
+  .cx-sweep,
+  .cx-hero__glow,
+  .cx-progress.cx-grow-x .cx-progress__fill,
+  .cx-list--timeline .cx-list__row:first-child .cx-tl__dot {
+    animation: none;
+  }
+}
+
+
+/* ==========================================================================
+   工作项主从布局 — 与前置资产统一
+   工作项详情不再是路由抽屉：左列保持列表，右列阅读选中的工作项。
+   只新增类名；表格响应式契约与焦点环规则不动。
+   ========================================================================== */
+
+.cx-md--items {
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+}
+
+.cx-md__master {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* 依赖图模式：未选中时画板独占整行；双击后才让出右侧详情列。 */
+.cx-md--graph {
+  align-items: stretch;
+  grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr);
+}
+
+.cx-md--graph.is-solo {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* 详情面板保留滚动；表格在自己的列里滚动，两者互不挤压。 */
+.cx-md--items .cx-detail {
+  top: 12px;
+}
+
+/* 选中行：与详情面板同一强调色，左侧竖条让颜色不只依赖背景。 */
+.cx-table tbody tr.is-clickable.is-selected {
+  background: var(--cx-accent-soft);
+  box-shadow: inset 3px 0 0 var(--cx-accent);
+}
+
+.cx-table tbody tr.is-blocked {
+  background: linear-gradient(90deg, var(--cx-danger-soft), var(--cx-surface) 58%);
+}
+
+.cx-table tbody tr.is-blocked.is-selected {
+  background: linear-gradient(90deg, var(--cx-danger-soft), var(--cx-accent-soft) 78%);
+}
+
+/* 行内状态圆点：列表在去掉整列状态徽章后仍能一眼扫出颜色。 */
+.cx-rowdot {
+  flex: none;
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cx-line-2);
+}
+
+.cx-rowdot--todo {
+  background: var(--cx-warn);
+}
+
+.cx-rowdot--in_progress {
+  background: var(--cx-accent);
+}
+
+.cx-rowdot--done {
+  background: var(--cx-ok);
+}
+
+.cx-rowdot--cancelled {
+  background: var(--cx-line-2);
+}
+
+@media (max-width: 1280px) {
+  .cx-md--items {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cx-md--items .cx-detail {
+    position: fixed;
+    inset: 0;
+    z-index: 31;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+}
+
+/* ==========================================================================
+   状态分布条 — 概览同款颜色与动效，两个列表页共用
+   ========================================================================== */
+
+.cx-ribbon {
+  padding: 10px 14px 12px;
+  border: 1px solid var(--cx-line);
+  border-radius: var(--cx-radius-lg);
+  background:
+    radial-gradient(120% 140% at 100% 0%, var(--cx-accent-soft), transparent 46%),
+    linear-gradient(180deg, #fff, #fafaf9);
+  box-shadow: var(--cx-shadow-1);
+}
+
+.cx-ribbon__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.cx-ribbon__title {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--cx-text-3);
+}
+
+.cx-ribbon__meta {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--cx-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.cx-ribbon .cx-dist {
+  height: 9px;
+  margin-top: 8px;
+  box-shadow: inset 0 0 0 1px rgb(28 25 23 / 4%);
+}
+
+.cx-ribbon__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.cx-ribbon__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border: 1px solid var(--cx-line);
+  border-radius: 999px;
+  background: var(--cx-surface);
+  color: var(--cx-text-2);
+  font-size: 11.5px;
+  transition:
+    border-color 140ms var(--cx-ease),
+    background-color 140ms var(--cx-ease),
+    color 140ms var(--cx-ease),
+    transform 140ms var(--cx-ease);
+}
+
+.cx-ribbon__chip:hover {
+  border-color: var(--cx-accent-line);
+  color: var(--cx-text);
+  transform: translateY(-1px);
+}
+
+.cx-ribbon__chip.is-active {
+  border-color: var(--cx-accent);
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent);
+}
+
+.cx-ribbon__chip.is-zero {
+  opacity: 0.55;
+}
+
+.cx-ribbon__chip .cx-mono {
+  color: inherit;
+  opacity: 0.78;
+}
+
+/* 前置资产的六个状态各有一种颜色；工作项复用上面的四个状态色。 */
+.cx-dist__seg--captured,
+.cx-dist__dot--captured {
+  background: var(--cx-line-2);
+}
+
+.cx-dist__seg--discussing,
+.cx-dist__dot--discussing {
+  background: var(--cx-accent);
+}
+
+.cx-dist__seg--shaped,
+.cx-dist__dot--shaped {
+  background: #8b5cf6;
+}
+
+.cx-dist__seg--adopted,
+.cx-dist__dot--adopted {
+  background: var(--cx-ok);
+}
+
+.cx-dist__seg--parked,
+.cx-dist__dot--parked {
+  background: var(--cx-warn);
+}
+
+.cx-dist__seg--rejected,
+.cx-dist__dot--rejected {
+  background: var(--cx-danger);
+}
+
+/* ==========================================================================
+   详情面板 — 工作项内容与状态点缀
+   ========================================================================== */
+
+.cx-detail--item {
+  border-top: 3px solid var(--cx-accent);
+}
+
+.cx-detail--item[data-status="todo"] {
+  border-top-color: var(--cx-warn);
+}
+
+.cx-detail--item[data-status="done"] {
+  border-top-color: var(--cx-ok);
+}
+
+.cx-detail--item[data-status="cancelled"] {
+  border-top-color: var(--cx-line-2);
+}
+
+.cx-detail--brief {
+  border-top: 3px solid var(--cx-accent);
+}
+
+.cx-detail--brief[data-status="captured"] {
+  border-top-color: var(--cx-line-2);
+}
+
+.cx-detail--brief[data-status="shaped"] {
+  border-top-color: #8b5cf6;
+}
+
+.cx-detail--brief[data-status="adopted"] {
+  border-top-color: var(--cx-ok);
+}
+
+.cx-detail--brief[data-status="parked"] {
+  border-top-color: var(--cx-warn);
+}
+
+.cx-detail--brief[data-status="rejected"] {
+  border-top-color: var(--cx-danger);
+}
+
+.cx-detail__flags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.cx-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.cx-meta__item {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--cx-line);
+  border-radius: var(--cx-radius);
+  background: var(--cx-surface-2);
+}
+
+.cx-meta__label {
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  color: var(--cx-text-3);
+}
+
+.cx-meta__value {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.cx-blocknote {
+  padding: 10px 12px;
+  border: 1px solid #fecdd3;
+  border-left: 3px solid var(--cx-danger);
+  border-radius: var(--cx-radius);
+  background: linear-gradient(90deg, var(--cx-danger-soft), var(--cx-surface) 72%);
+  color: #9f1239;
+  font-size: 12.5px;
+}
+
+.cx-accept {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cx-accept li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--cx-line);
+  border-radius: var(--cx-radius);
+  background: var(--cx-surface);
+}
+
+.cx-accept__mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--cx-ok-soft);
+  color: var(--cx-ok);
+}
+
+.cx-completion {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #99f6e4;
+  border-radius: 10px;
+  background: linear-gradient(180deg, var(--cx-ok-soft), var(--cx-surface) 82%);
+}
+
+.cx-completion__evidence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cx-reftag {
+  display: inline-block;
+  padding: 2px 7px;
+  border: 1px solid var(--cx-line);
+  border-radius: 6px;
+  background: var(--cx-surface);
+  color: var(--cx-text-2);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+/* 前置资产清单：悬停和选中都是同一套“可点开”的提示。 */
+.cx-md__row {
+  transition:
+    background-color 140ms var(--cx-ease),
+    box-shadow 140ms var(--cx-ease),
+    transform 140ms var(--cx-ease);
+}
+
+.cx-md__row:hover {
+  transform: translateX(2px);
+}
+
+.cx-md__row.is-selected {
+  transform: none;
+}
+
+/* 面板与分布条在窄屏收缩；工作项面板在 1280px 已成为整屏阅读层。 */
+@media (max-width: 860px) {
+  .cx-meta {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cx-ribbon__legend {
+    gap: 4px;
+  }
+
+  .cx-ribbon__chip {
+    min-height: 32px;
+  }
+}
+
+/* 面板内的链路条：2×2 网格，四段都能读到标题而不是挤成一列。 */
+.cx-detail .cx-lineage {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.cx-detail .cx-lineage__node {
+  border-right: 1px solid var(--cx-line);
+  border-bottom: 1px solid var(--cx-line);
+}
+
+.cx-detail .cx-lineage__node:nth-child(2n) {
+  border-right: 0;
+}
+
+.cx-detail .cx-lineage__node:nth-last-child(-n + 2) {
+  border-bottom: 0;
+}
+
+.cx-detail--item[data-blocked="true"] {
+  border-top-color: var(--cx-danger);
+}
+
+/* 原话引用在面板里带一点强调色，避免整段正文只有灰阶。 */
+.cx-detail .cx-quote {
+  border-left-color: var(--cx-accent);
+  background: linear-gradient(90deg, var(--cx-accent-soft), var(--cx-surface) 78%);
+}
+
+/* ==========================================================================
+   工作项控制台 — 单卡分层
+   一条主栏（视图 / 搜索 / 密度 / 计数）+ 两条筛选带（筛选与标记、排序与视图库）
+   + 按需出现的保存、筛选回显与批量条；不再堆叠五张同款白卡。
+   ========================================================================== */
+
+.cx-items-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.cx-deck {
+  border: 1px solid var(--cx-line);
+  border-radius: var(--cx-radius-lg);
+  background: var(--cx-surface);
+  box-shadow: var(--cx-shadow-1);
+  overflow: hidden;
+}
+
+.cx-deck__bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  background: linear-gradient(180deg, #fff, #fcfcfb);
+}
+
+.cx-deck__views,
+.cx-deck__density {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cx-deck__views .cx-seg {
+  background: var(--cx-surface-2);
+}
+
+.cx-deck__views .cx-seg__btn {
+  padding: 4px 12px;
+}
+
+.cx-deck__views .cx-seg__btn.is-active {
+  background: var(--cx-surface);
+  box-shadow: var(--cx-shadow-1);
+}
+
+.cx-deck__caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: var(--cx-text-3);
+  white-space: nowrap;
+}
+
+.cx-deck__search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1 1 280px;
+  min-width: 200px;
+  max-width: 520px;
+  color: var(--cx-text-3);
+}
+
+.cx-deck__searchinput {
+  flex: 1;
+  min-width: 0;
+}
+
+.cx-deck__bar .cx-toolbar__meta {
+  font-variant-numeric: tabular-nums;
+}
+
+.cx-deck__refine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  border-top: 1px solid var(--cx-line);
+  background: linear-gradient(180deg, #fafaf9, #f6f5f3);
+}
+
+.cx-deck__refine--tail {
+  background: var(--cx-surface);
+}
+
+.cx-deck__divider {
+  width: 1px;
+  height: 20px;
+  margin: 0 2px;
+  background: var(--cx-line);
+}
+
+/* 字段筛选胶囊：字段名在外，值在内；启用后整枚转强调色。 */
+.cx-fpill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 22px 0 10px;
+  border: 1px solid var(--cx-line);
+  border-radius: 999px;
+  background: var(--cx-surface);
+  color: var(--cx-text-2);
+  font-size: 12px;
+  white-space: nowrap;
+  transition:
+    border-color 140ms var(--cx-ease),
+    background-color 140ms var(--cx-ease);
+}
+
+.cx-fpill:hover {
+  border-color: var(--cx-line-2);
+}
+
+.cx-fpill__label {
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
+  color: var(--cx-text-3);
+}
+
+.cx-fpill__select {
+  appearance: none;
+  -webkit-appearance: none;
+  max-width: 160px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cx-text);
+  font: inherit;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+
+.cx-fpill::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid var(--cx-text-3);
+  border-bottom: 1.5px solid var(--cx-text-3);
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
+
+.cx-fpill.is-active {
+  border-color: var(--cx-accent-line);
+  background: var(--cx-accent-soft);
+}
+
+.cx-fpill.is-active .cx-fpill__label,
+.cx-fpill.is-active .cx-fpill__select {
+  color: var(--cx-accent);
+}
+
+.cx-flagset {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* 字段名与标记按钮同属一组：换行时标签跟着一起走。 */
+.cx-flagset__label {
+  margin-right: 2px;
+}
+
+.cx-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px dashed var(--cx-line-2);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cx-text-2);
+  font-size: 11.5px;
+  transition:
+    border-color 140ms var(--cx-ease),
+    background-color 140ms var(--cx-ease),
+    color 140ms var(--cx-ease);
+}
+
+.cx-flag:hover {
+  border-color: var(--cx-accent-line);
+  color: var(--cx-text);
+}
+
+.cx-flag[aria-pressed="true"] {
+  border-style: solid;
+  border-color: var(--cx-accent);
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent);
+  font-weight: 500;
+}
+
+.cx-flag__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cx-line-2);
+}
+
+.cx-flag--blocked .cx-flag__dot {
+  background: var(--cx-danger);
+}
+
+.cx-flag--deps .cx-flag__dot {
+  background: var(--cx-warn);
+}
+
+.cx-flag--unscheduled .cx-flag__dot {
+  background: #a8a29e;
+}
+
+.cx-flag--open .cx-flag__dot {
+  background: var(--cx-accent);
+}
+
+.cx-flag--attention .cx-flag__dot {
+  background: #f59e0b;
+}
+
+.cx-deck__library {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cx-deck__viewselect {
+  height: 28px;
+  max-width: 240px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.cx-deck__save,
+.cx-deck__mine,
+.cx-deck__chips,
+.cx-deck__bulk {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  border-top: 1px dashed var(--cx-line);
+  background: var(--cx-surface);
+}
+
+.cx-deck__save .cx-input {
+  width: 200px;
+}
+
+.cx-deck__mine .cx-btn {
+  color: var(--cx-text-3);
+}
+
+.cx-deck__bulk {
+  border-top: 1px solid var(--cx-accent-line);
+  background: linear-gradient(90deg, var(--cx-accent-soft), var(--cx-surface) 82%);
+}
+
+.cx-deck__bulk .cx-muted {
+  color: var(--cx-accent);
+  font-weight: 500;
+}
+
+/* 工作项阅读列表 — 与前置资产同一套行语言：标题是主角，其余降为辅助。 */
+.cx-md--items .cx-md__list {
+  max-height: calc(100vh - 250px);
+}
+
+.cx-md__list--items {
+  gap: 0;
+  padding: 6px;
+}
+
+.cx-md__checkrow {
+  position: sticky;
+  top: -6px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -6px -6px 4px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--cx-line);
+  border-radius: 8px 8px 0 0;
+  background: var(--cx-surface);
+}
+
+.cx-md__checkrow .cx-md__check {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--cx-accent);
+}
+
+.cx-md__checklabel {
+  font-size: 12px;
+  color: var(--cx-text-2);
+}
+
+.cx-md__checkmeta {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--cx-text-3);
+}
+
+.cx-md__group {
+  padding: 10px 12px 4px;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  color: var(--cx-text-3);
+}
+
+.cx-md__row--item {
+  gap: 12px;
+  padding: 11px 12px;
+}
+
+.cx-md__row--item .cx-md__check {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--cx-accent);
+  cursor: pointer;
+}
+
+.cx-md__row--item .cx-md__title {
+  align-items: center;
+}
+
+.cx-md__row--item .cx-md__name {
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--cx-text);
+}
+
+.cx-md__row--item .cx-md__name:hover {
+  color: var(--cx-accent);
+  text-decoration: underline;
+}
+
+.cx-md__row--item > .cx-badge,
+.cx-md__row--item > .cx-md__chevron {
+  flex: none;
+}
+
+.cx-md__meta--item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* 状态徽章默认留在行尾；窄屏把它并入元信息行，把宽度还给标题。 */
+.cx-md__status-inline {
+  display: none;
+}
+
+.cx-md__meta--item .cx-badge,
+.cx-md__meta--item .cx-md__sep {
+  flex: none;
+}
+
+.cx-md__meta--item .cx-link,
+.cx-md__meta--item .cx-muted,
+.cx-md__meta--item .cx-md__deps {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-md__sep {
+  color: var(--cx-line-2);
+}
+
+.cx-md__row--item.is-blocked:not(.is-selected) {
+  background: linear-gradient(90deg, var(--cx-danger-soft), transparent 62%);
+  box-shadow: inset 3px 0 0 var(--cx-danger);
+}
+
+.cx-md__row--item.is-blocked.is-selected {
+  background: var(--cx-accent-soft);
+  box-shadow: inset 3px 0 0 var(--cx-accent);
+}
+
+.cx-md__list--items.is-compact .cx-md__row--item {
+  padding: 6px 10px;
+}
+
+.cx-md__list--items.is-compact .cx-md__meta {
+  font-size: 11px;
+}
+
+@media (max-width: 1280px) {
+  .cx-md--items .cx-md__list {
+    max-height: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .cx-deck__bar {
+    gap: 10px;
+    padding: 10px;
+  }
+
+  /* 窄屏收起装饰性字段名：视图与密度并排，搜索与计数各自成行。 */
+  .cx-deck__bar .cx-deck__caption {
+    display: none;
+  }
+
+  .cx-deck__search {
+    flex-basis: 100%;
+    max-width: none;
+    order: 5;
+  }
+
+  .cx-deck__bar .cx-toolbar__meta {
+    order: 6;
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+
+  .cx-deck__refine,
+  .cx-deck__save,
+  .cx-deck__mine,
+  .cx-deck__chips,
+  .cx-deck__bulk {
+    padding: 8px 10px;
+  }
+
+  /* 竖线只用于同一行的字段分组；换行后它会变成孤立的竖条。 */
+  .cx-deck__divider {
+    display: none;
+  }
+
+  .cx-fpill {
+    min-height: 32px;
+  }
+
+  .cx-flag {
+    min-height: 30px;
+  }
+
+  /* 行内复选框已是 44px 触达区，行尾徽章与箭头让位给标题。 */
+  .cx-md__row--item > .cx-badge,
+  .cx-md__row--item > .cx-md__chevron {
+    display: none;
+  }
+
+  .cx-md__status-inline {
+    display: inline-flex;
+  }
+
+  .cx-md__row--item .cx-md__title {
+    align-items: flex-start;
+  }
+
+  /* 两行标题时，状态圆点贴在标题首行而不是整行中线。 */
+  .cx-md__row--item .cx-md__dot {
+    align-self: flex-start;
+    margin-top: 7px;
+  }
+
+  .cx-md__row--item .cx-md__name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    text-overflow: clip;
+  }
+}
+
+/* ==========================================================================
+   里程碑与发布 — 页面重做
+   左侧路线索引内部滚动、进度与发布状态筛选、状态色带；发布页倒序分页、
+   取消发布入口与节奏统计。只新增类名，复用既有动效与表格响应式契约。
+   ========================================================================== */
+
+.cx-stack--tight {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.cx-stats--pulse {
+  margin: 12px 0 10px;
+}
+
+.cx-stat__suffix {
+  margin-left: 1px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--cx-text-3);
+}
+
+.cx-stat {
+  transition:
+    border-color 160ms var(--cx-ease),
+    box-shadow 160ms var(--cx-ease),
+    transform 160ms var(--cx-ease);
+}
+
+.cx-stat:hover {
+  border-color: var(--cx-line-2);
+  box-shadow: var(--cx-shadow-2);
+  transform: translateY(-1px);
+}
+
+/* 破坏性次要动作：浅玫瑰底，不抢占主按钮的层级。 */
+.cx-btn--danger {
+  border-color: #fecdd3;
+  background: var(--cx-danger-soft);
+  color: var(--cx-danger);
+}
+
+.cx-btn--danger:hover:not(:disabled) {
+  border-color: #fda4af;
+  background: #fecdd3;
+  color: #9f1239;
+}
+
+/* 里程碑：左索引 --------------------------------------------------------- */
+
+.cx-milestone-index {
+  position: sticky;
+  top: 16px;
+  align-self: start;
+  min-width: 0;
+}
+
+.cx-milestone-index .cx-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.cx-index-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cx-index-scroll {
+  min-height: 200px;
+  max-height: calc(100vh - 330px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* 筛选导致行数变化时，索引行宽度保持不变。 */
+  scrollbar-gutter: stable;
+  padding: 2px 4px 2px 2px;
+  margin-right: -4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--cx-line-2) transparent;
+}
+
+.cx-index-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.cx-index-scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--cx-line-2);
+}
+
+.cx-list--flush {
+  gap: 5px;
+}
+
+/* 筛选胶囊：进度与发布状态各自成组，计数留在右侧。 */
+.cx-fchips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.cx-fchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid var(--cx-line);
+  border-radius: 999px;
+  background: var(--cx-surface);
+  color: var(--cx-text-2);
+  font-size: 11.5px;
+  transition:
+    background-color 140ms var(--cx-ease),
+    border-color 140ms var(--cx-ease),
+    color 140ms var(--cx-ease);
+}
+
+.cx-fchip:hover {
+  border-color: var(--cx-line-2);
+  background: var(--cx-surface-2);
+}
+
+.cx-fchip .cx-mono {
+  color: var(--cx-text-3);
+  font-size: 11px;
+}
+
+.cx-fchip.is-active {
+  border-color: var(--cx-accent-line);
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent);
+}
+
+.cx-fchip.is-active .cx-mono {
+  color: var(--cx-accent);
+}
+
+.cx-fchip__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cx-line-2);
+}
+
+.cx-fchip--ok .cx-fchip__dot {
+  background: var(--cx-ok);
+}
+
+.cx-fchip--warn .cx-fchip__dot {
+  background: var(--cx-warn);
+}
+
+.cx-fchip--accent .cx-fchip__dot {
+  background: var(--cx-accent);
+}
+
+/* 索引行：状态色带 + 准备发布旗标。 */
+.cx-milestone-row {
+  position: relative;
+  padding-left: 14px;
+}
+
+.cx-milestone-row::before {
+  content: "";
+  position: absolute;
+  inset: 7px auto 7px 6px;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--cx-line-2);
+}
+
+.cx-milestone-row[data-status="open"]::before {
+  background: var(--cx-accent);
+}
+
+.cx-milestone-row[data-status="released"]::before {
+  background: var(--cx-ok);
+}
+
+.cx-milestone-row[data-status="cancelled"]::before {
+  background: var(--cx-danger);
+}
+
+.cx-milestone-row.is-active {
+  border-color: var(--cx-accent-line);
+  background: linear-gradient(180deg, #fff, var(--cx-accent-soft));
+  box-shadow: var(--cx-shadow-2);
+}
+
+.cx-milestone-row__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cx-milestone-row__head .cx-list__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-milestone-row__flag {
+  flex: none;
+}
+
+/* 需求卡片默认收起（I122）：
+   折叠时正文只留一行摘要，点击即展开，卡片头部的展开按钮同时给出
+   aria-expanded，键盘与读屏都走同一条路径。 */
+.cx-collapsed-hint {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px dashed var(--cx-line-2);
+  border-radius: 7px;
+  background: var(--cx-surface-2);
+  color: var(--cx-text-3);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cx-collapsed-hint:hover {
+  border-color: var(--cx-accent-line);
+  background: var(--cx-accent-soft);
+  color: var(--cx-text-2);
+}
+
+/* 展开按钮的箭头随状态翻转：收起时朝下（可展开），展开后朝上（可收起）。 */
+.cx-btn__icon {
+  transition: transform 160ms var(--cx-ease);
+}
+
+.cx-btn__icon.is-open {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cx-btn__icon {
+    transition: none;
+  }
+}
+
+/* 工作台摘要卡：状态色顶边区分开放、已发布与已取消。 */
+.cx-milestone-hero[data-status="open"] .cx-card {
+  border-top: 2px solid var(--cx-accent);
+}
+
+.cx-milestone-hero[data-status="released"] .cx-card {
+  border-top: 2px solid var(--cx-ok);
+}
+
+.cx-milestone-hero[data-status="cancelled"] .cx-card {
+  border-top: 2px solid var(--cx-danger);
+}
+
+.cx-milestone-workbench {
+  min-width: 0;
+}
+
+/* 发布：倒序列表与取消发布 ------------------------------------------------ */
+
+.cx-release-list,
+.cx-release-side {
+  min-width: 0;
+}
+
+.cx-release-row {
+  position: relative;
+  padding-left: 14px;
+}
+
+.cx-release-row::before {
+  content: "";
+  position: absolute;
+  inset: 8px auto 8px 6px;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--cx-line-2);
+}
+
+.cx-release-row[data-status="prepared"]::before {
+  background: var(--cx-warn);
+}
+
+.cx-release-row[data-status="published"]::before {
+  background: var(--cx-ok);
+}
+
+.cx-release-row[data-status="discarded"]::before {
+  background: var(--cx-danger);
+}
+
+.cx-release-row.is-active {
+  border-color: var(--cx-accent-line);
+  background: linear-gradient(180deg, #fff, var(--cx-accent-soft));
+  box-shadow: var(--cx-shadow-2);
+}
+
+.cx-release-row__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cx-release-row__title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.cx-release-version {
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.cx-release-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin-top: 2px;
+  color: var(--cx-text-3);
+  font-size: 11.5px;
+}
+
+.cx-release-meta__item--ok {
+  color: var(--cx-ok);
+}
+
+.cx-release-row__actions {
+  flex: none;
+  align-self: flex-start;
+}
+
+@media (max-width: 860px) {
+  .cx-milestone-index {
+    position: static;
+  }
+
+  .cx-index-scroll {
+    max-height: 46vh;
+  }
+
+  .cx-release-row__actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+/* ==========================================================================
+   治理与设置 — 页面重做
+   活动、决策、成员、审计明细与仓库令牌沿用交付页面的语言：
+   脉冲统计、卡片化的流水表、状态色带、分布条与渐入动效。
+   只新增类名；表格响应式契约、焦点环规则与 DOM 标记保持不变。
+   ========================================================================== */
+
+/* 表格卡片：表格贴齐卡片边缘，卡片头就是它的标题栏。 */
+.cx-card__body > .cx-gov-tablewrap {
+  margin: -12px -14px;
+  border: 0;
+  border-radius: 0 0 var(--cx-radius-lg) var(--cx-radius-lg);
+  background: var(--cx-surface);
+  overflow: auto;
+}
+
+.cx-gov-table th {
+  background: linear-gradient(180deg, #fff, var(--cx-surface-2));
+  letter-spacing: 0.03em;
+}
+
+.cx-gov-table tbody tr {
+  transition: background-color 120ms var(--cx-ease);
+}
+
+.cx-gov-table tbody tr:hover {
+  background: var(--cx-surface-2);
+}
+
+/* 状态色带：左侧竖条让颜色不只依赖背景，筛选与选中时仍然可读。 */
+.cx-gov-table tbody tr[data-role="owner"] td:first-child {
+  box-shadow: inset 3px 0 0 var(--cx-accent);
+}
+
+.cx-gov-table tbody tr[data-role="maintainer"] td:first-child {
+  box-shadow: inset 3px 0 0 var(--cx-ok);
+}
+
+.cx-gov-table tbody tr[data-role="contributor"] td:first-child {
+  box-shadow: inset 3px 0 0 var(--cx-info);
+}
+
+.cx-gov-table tbody tr[data-role="agent"] td:first-child {
+  box-shadow: inset 3px 0 0 var(--cx-warn);
+}
+
+.cx-gov-table tbody tr[data-status="revoked"] td:first-child {
+  box-shadow: inset 3px 0 0 var(--cx-line-2);
+}
+
+.cx-gov-table tbody tr[data-status="proposed"] td:first-child {
+  box-shadow: inset 3px 0 0 var(--cx-warn);
+}
+
+.cx-gov-table tbody tr[data-status="accepted"] td:first-child {
+  box-shadow: inset 3px 0 0 var(--cx-ok);
+}
+
+.cx-gov-table tbody tr[data-status="superseded"] td:first-child {
+  box-shadow: inset 3px 0 0 var(--cx-line-2);
+}
+
+.cx-gov-table tbody tr[data-actor="agent"] td:first-child {
+  box-shadow: inset 3px 0 0 var(--cx-info);
+}
+
+/* 活动流水：修订号旁边的圆点；最新一条带缓慢脉冲。 */
+.cx-tl-inline-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.cx-tl-inline {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border: 1.5px solid var(--cx-accent-line);
+  border-radius: 50%;
+  background: var(--cx-surface);
+}
+
+.cx-gov-table tbody tr[data-live="true"] .cx-tl-inline {
+  border-color: var(--cx-accent);
+  animation: cx-pulse 2.4s var(--cx-ease) infinite;
+}
+
+/* 分布条：与概览的状态分布同一套读数方式。 */
+.cx-govdist {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cx-govdist__bar {
+  display: flex;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--cx-surface-2);
+  box-shadow: inset 0 0 0 1px var(--cx-line);
+}
+
+.cx-govdist__seg {
+  display: block;
+  height: 100%;
+}
+
+.cx-govdist__seg + .cx-govdist__seg {
+  box-shadow: inset 1px 0 0 rgb(255 255 255 / 65%);
+}
+
+.cx-govdist__legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11.5px;
+  color: var(--cx-text-2);
+}
+
+.cx-govdist__legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cx-govdist__legend li.is-zero {
+  opacity: 0.5;
+}
+
+.cx-govdist__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.cx-govdist__legend .cx-mono {
+  margin-left: auto;
+  color: var(--cx-text-3);
+}
+
+/* 角色能力：徽章与说明同一行，窄屏自动换行。 */
+.cx-gov-roles {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cx-gov-roles__row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 9px;
+  border: 1px solid var(--cx-line);
+  border-radius: 7px;
+  background: var(--cx-surface);
+}
+
+.cx-gov-roles__row .cx-badge {
+  flex: none;
+  justify-content: center;
+  min-width: 58px;
+}
+
+@media (max-width: 860px) {
+  .cx-govdist__legend {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cx-gov-roles__row {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cx-gov-table tbody tr[data-live="true"] .cx-tl-inline {
+    animation: none;
+  }
+
+  .cx-govdist__bar {
+    animation: none;
+  }
+}
+
+/* 治理表列宽：固定布局的列宽取自表头行，按页面给标识列留出空间。 */
+.cx-page--decisions .cx-gov-table th:nth-child(1) {
+  width: 38%;
+}
+
+.cx-page--members .cx-gov-table th:nth-child(1) {
+  width: 30%;
+}
+
+.cx-page--repos .cx-gov-table th:nth-child(1) {
+  width: 20%;
+}
+
+.cx-page--repos .cx-gov-table th:nth-child(2) {
+  width: 14%;
+}
+
+.cx-page--repos .cx-gov-table th:nth-child(3) {
+  width: 24%;
+}
+
+.cx-page--repos .cx-gov-table th:nth-child(4) {
+  width: 12%;
+}
+
+.cx-page--repos .cx-gov-table th:nth-child(5) {
+  width: 15%;
+}
+
+.cx-page--repos .cx-gov-table th:nth-child(6) {
+  width: 15%;
+}
+
+/* 治理明细：每页 20 条，列表在卡片内部滚动，不再把页面拉成长条。 */
+.cx-gov-scroll {
+  max-height: clamp(300px, 58vh, 620px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--cx-line-2) transparent;
+}
+
+.cx-gov-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 8px;
+}
+
+.cx-gov-scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--cx-line-2);
+}
+
+/* ==========================================================================
+   管理中心重做 — 账号与访问 / 会话与设备 / 安全审计
+   ========================================================================== */
+
+.cx-admin__top-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.cx-admin__navlabel {
+  padding: 2px 12px 8px;
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--cx-text-3);
+}
+
+.cx-admin__navitem {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.35;
+}
+
+.cx-admin__navitem small {
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--cx-text-3);
+}
+
+.cx-admin__navitem.is-active small {
+  color: var(--cx-accent);
+  opacity: 0.78;
+}
+
+.cx-admin__navnote {
+  margin: 14px 4px 0;
+  padding: 10px 11px;
+  border: 1px dashed var(--cx-line);
+  border-radius: 9px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--cx-text-3);
+}
+
+.cx-admin__pagehead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 16px;
+}
+
+.cx-admin__pagehead h2 {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.cx-admin__pagehead p {
+  margin: 0;
+  max-width: 640px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--cx-text-3);
+}
+
+.cx-admin__stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.cx-admin__stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 11px 13px;
+  border: 1px solid var(--cx-line);
+  border-radius: 11px;
+  background: var(--cx-surface);
+  min-width: 0;
+}
+
+.cx-admin__stat-label {
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cx-text-3);
+}
+
+.cx-admin__stat-value {
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1.15;
+  color: var(--cx-text);
+}
+
+.cx-admin__stat-hint {
+  font-size: 10.5px;
+  color: var(--cx-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-admin__toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.cx-admin__toolbar.is-wrap {
+  flex-wrap: wrap;
+}
+
+.cx-admin__search {
+  flex: 1;
+  min-width: 180px;
+  max-width: 320px;
+}
+
+.cx-admin__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.cx-admin__chip {
+  border: 1px solid var(--cx-line);
+  background: var(--cx-surface);
+  color: var(--cx-text-2);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.cx-admin__chip:hover {
+  border-color: var(--cx-line-2);
+}
+
+.cx-admin__chip.is-active {
+  border-color: var(--cx-accent-line);
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent);
+  font-weight: 600;
+}
+
+.cx-admin__split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 14px;
+  align-items: start;
+}
+
+.cx-admin__list {
+  min-width: 0;
+}
+
+.cx-admin__detail {
+  position: sticky;
+  top: 16px;
+  border: 1px solid var(--cx-line);
+  border-radius: 12px;
+  background: var(--cx-surface);
+  padding: 14px;
+  min-width: 0;
+}
+
+.cx-admin__detail.is-empty {
+  border-style: dashed;
+  background: var(--cx-surface-2);
+  color: var(--cx-text-3);
+}
+
+.cx-admin__detail h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.cx-admin__detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.cx-admin__facts {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  gap: 7px 10px;
+  margin: 0 0 12px;
+  font-size: 12px;
+}
+
+.cx-admin__facts dt {
+  color: var(--cx-text-3);
+}
+
+.cx-admin__facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cx-admin__detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--cx-line);
+}
+
+.cx-admin__detail-actions + .cx-admin__detail-actions {
+  margin-top: 8px;
+}
+
+.cx-admin__member {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cx-admin__avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.cx-admin__invite-main {
+  min-width: 0;
+}
+
+.cx-admin__invite-kicker {
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cx-accent);
+  font-weight: 600;
+}
+
+.cx-admin__invite-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: none;
+}
+
+.cx-admin__confirm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 14px;
+  margin-bottom: 14px;
+  border: 1px solid #fed7aa;
+  border-radius: 11px;
+  background: #fff7ed;
+  color: #9a3412;
+  font-size: 12.5px;
+}
+
+.cx-admin__confirm b {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 1px;
+}
+
+.cx-admin__confirm span {
+  display: block;
+  color: #c2410c;
+}
+
+.cx-admin__confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: none;
+}
+
+.cx-admin__overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 14px;
+}
+
+.cx-admin__card {
+  border: 1px solid var(--cx-line);
+  border-radius: 12px;
+  background: var(--cx-surface);
+  padding: 14px;
+  min-width: 0;
+}
+
+.cx-admin__card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.cx-admin__card-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.cx-admin__plainlist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.cx-admin__plainlist li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--cx-line);
+}
+
+.cx-admin__plainlist li:last-child {
+  border-bottom: 0;
+}
+
+.cx-admin__events.is-compact .cx-admin__event {
+  padding: 8px 11px;
+}
+
+.cx-admin__eventmeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 5px;
+  font-size: 11px;
+  color: var(--cx-text-3);
+}
+
+.cx-admin__pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.cx-admin__pill {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--cx-line);
+  background: var(--cx-surface-2);
+  font-family: var(--cx-mono);
+  font-size: 10px;
+  color: var(--cx-text-2);
+  overflow-wrap: anywhere;
+}
+
+.cx-admin__more {
+  display: flex;
+  justify-content: center;
+  padding: 12px 0 4px;
+}
+
+.cx-admin__table tbody tr:hover {
+  background: var(--cx-surface-2);
+}
+
+@media (max-width: 1080px) {
+  .cx-admin__split {
+    grid-template-columns: 1fr;
+  }
+
+  .cx-admin__detail {
+    position: static;
+  }
+
+  .cx-admin__overview-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 860px) {
+  .cx-admin__stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cx-admin__toolbar {
+    flex-wrap: wrap;
+  }
+
+  .cx-admin__search {
+    max-width: none;
+  }
+
+  .cx-admin__confirm {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .cx-admin__navitem small {
+    display: none;
+  }
+
+  .cx-admin__navnote {
+    display: none;
+  }
+}
+
+/* 共享筛选：胶囊、可搜索弹层与二级抽屉 -------------------------------- */
+
+.cx-fdeck {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cx-fdeck__pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cx-fdeck__pillwrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.cx-fdeck__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--cx-line);
+  border-radius: 999px;
+  background: var(--cx-surface);
+  color: var(--cx-text);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition:
+    border-color 140ms var(--cx-ease),
+    background-color 140ms var(--cx-ease);
+}
+
+.cx-fdeck__pill:hover {
+  border-color: var(--cx-line-2);
+  background: var(--cx-surface-2);
+}
+
+.cx-fdeck__pill.is-active {
+  border-color: var(--cx-accent-line);
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent);
+}
+
+.cx-fdeck__pill:focus-visible,
+.cx-fdeck__all:focus-visible,
+.cx-fdeck__option:focus-visible {
+  outline: 2px solid var(--cx-accent);
+  outline-offset: 2px;
+}
+
+.cx-fdeck__pilllabel {
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
+  color: var(--cx-text-3);
+}
+
+.cx-fdeck__pill.is-active .cx-fdeck__pilllabel {
+  color: var(--cx-accent);
+}
+
+.cx-fdeck__pillvalue {
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-fdeck__caret {
+  color: var(--cx-text-3);
+}
+
+.cx-fdeck__pill.is-active .cx-fdeck__caret {
+  color: var(--cx-accent);
+}
+
+.cx-fdeck__all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px dashed var(--cx-line-2);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cx-text-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cx-fdeck__all:hover {
+  border-color: var(--cx-accent-line);
+  color: var(--cx-accent);
+}
+
+.cx-fdeck__all.is-active {
+  border-style: solid;
+  border-color: var(--cx-accent-line);
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent);
+}
+
+.cx-fdeck__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--cx-accent);
+  color: #fff;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cx-fdeck__pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 340px;
+  max-width: min(92vw, 380px);
+  padding: 8px;
+  border: 1px solid var(--cx-line);
+  border-radius: 14px;
+  background: var(--cx-surface);
+  box-shadow: var(--cx-shadow-3);
+}
+
+.cx-fdeck__tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cx-fdeck__search {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--cx-line);
+  border-radius: 8px;
+  background: var(--cx-surface-2);
+  color: var(--cx-text-3);
+}
+
+.cx-fdeck__search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cx-text);
+  font-size: 12px;
+  outline: 2px solid transparent;
+  outline-offset: 1px;
+}
+
+.cx-fdeck__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--cx-text-3);
+  white-space: nowrap;
+}
+
+.cx-fdeck__sort select {
+  padding: 3px 4px;
+  border: 1px solid var(--cx-line);
+  border-radius: 6px;
+  background: var(--cx-surface);
+  color: var(--cx-text);
+  font-size: 11px;
+}
+
+.cx-fdeck__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 300px;
+  padding: 2px;
+  overflow-y: auto;
+}
+
+.cx-fdeck__group {
+  margin: 8px 6px 2px;
+  color: var(--cx-text-3);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+.cx-fdeck__option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cx-text);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cx-fdeck__option:hover {
+  background: var(--cx-surface-2);
+}
+
+.cx-fdeck__option.is-selected {
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent);
+}
+
+.cx-fdeck__optionlabel {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-fdeck__count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--cx-surface-3);
+  color: var(--cx-text-3);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cx-fdeck__option.is-selected .cx-fdeck__count {
+  background: #fff;
+  color: var(--cx-accent);
+}
+
+.cx-fdeck__check {
+  flex: none;
+}
+
+.cx-fdeck__empty {
+  margin: 10px;
+  color: var(--cx-text-3);
+  font-size: 12px;
+}
+
+.cx-fdeck__more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 2px;
+  padding: 7px;
+  border: 0;
+  border-top: 1px solid var(--cx-line);
+  background: transparent;
+  color: var(--cx-accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cx-fdeck__overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  justify-content: flex-end;
+  background: rgb(28 25 23 / 30%);
+}
+
+.cx-fdeck__drawer {
+  display: flex;
+  flex-direction: column;
+  width: min(420px, 94vw);
+  height: 100%;
+  background: var(--cx-surface);
+  box-shadow: var(--cx-shadow-3);
+}
+
+.cx-fdeck__drawerhead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 16px 12px;
+  border-bottom: 1px solid var(--cx-line);
+}
+
+.cx-fdeck__drawerhead h2 {
+  margin: 2px 0 0;
+  font-size: 16px;
+}
+
+.cx-fdeck__eyebrow {
+  margin: 0;
+  color: var(--cx-text-3);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+}
+
+.cx-fdeck__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--cx-line);
+  border-radius: 8px;
+  background: var(--cx-surface);
+  color: var(--cx-text-2);
+  cursor: pointer;
+}
+
+.cx-fdeck__close:hover {
+  background: var(--cx-surface-2);
+}
+
+.cx-fdeck__drawerbody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  padding: 12px 16px 20px;
+  overflow-y: auto;
+}
+
+.cx-fdeck__section {
+  padding-top: 12px;
+  border-top: 1px solid var(--cx-line);
+}
+
+.cx-fdeck__section:first-child {
+  padding-top: 4px;
+  border-top: 0;
+}
+
+.cx-fdeck__sectionhead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.cx-fdeck__sectionhead h3 {
+  margin: 0;
+  color: var(--cx-text-3);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.cx-fdeck__current {
+  max-width: 60%;
+  overflow: hidden;
+  color: var(--cx-text-3);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-fdeck__current.is-active {
+  color: var(--cx-accent);
+}
+
+.cx-fdeck__section .cx-fdeck__list {
+  max-height: 240px;
+}
+
+.cx-fdeck__drawerfoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--cx-line);
+  background: var(--cx-surface-2);
+  font-size: 12px;
+}
+
+.cx-fdeck__clear {
+  padding: 6px 12px;
+  border: 1px solid var(--cx-line);
+  border-radius: 8px;
+  background: var(--cx-surface);
+  color: var(--cx-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cx-fdeck__clear:disabled {
+  color: var(--cx-text-3);
+  cursor: default;
+}
+
+@media (max-width: 760px) {
+  .cx-fdeck__pop {
+    position: fixed;
+    top: auto;
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+    width: auto;
+    max-width: none;
+    max-height: 70vh;
+    overflow-y: auto;
+    border-radius: 16px;
+  }
+
+  .cx-fdeck__list {
+    max-height: none;
+  }
+
+  .cx-fdeck__drawer {
+    width: 100%;
+  }
+}
+
+/* 工作项筛选卡默认裁圆角；弹层打开时暂时放开，避免选项被裁切。 */
+.cx-deck:has(.cx-fdeck__pop) {
+  overflow: visible;
+}
+
+.cx-deck:has(.cx-fdeck__pop) > :first-child {
+  border-top-left-radius: var(--cx-radius-lg);
+  border-top-right-radius: var(--cx-radius-lg);
+}
+
+.cx-deck:has(.cx-fdeck__pop) > :last-child {
+  border-bottom-left-radius: var(--cx-radius-lg);
+  border-bottom-right-radius: var(--cx-radius-lg);
+}

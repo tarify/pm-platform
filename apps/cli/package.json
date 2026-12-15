@@ -1,0 +1,42 @@
+{
+  "name": "@pm-platform/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "bin"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": "^22.13.0 || ^24.0.0 || >=26.0.0"
+  },
+  "bin": {
+    "pm": "./bin/pm.mjs"
+  },
+  "scripts": {
+    "build": "tsc -b tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "pnpm build && vitest run src",
+    "test:watch": "vitest src",
+    "test:e2e": "node scripts/cli-e2e.mjs",
+    "test:smoke": "node scripts/cli-e2e.mjs"
+  },
+  "dependencies": {
+    "@pm-platform/local-config": "workspace:*",
+    "@pm-platform/local-service": "workspace:*",
+    "@pm-platform/local-workspaces": "workspace:*",
+    "@pm-platform/mcp-host": "workspace:*",
+    "@pm-platform/plugin-settings": "workspace:*",
+    "@pm-platform/sdk": "workspace:*"
+  }
+}

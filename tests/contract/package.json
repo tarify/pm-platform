@@ -1,0 +1,26 @@
+{
+  "name": "@pm-platform/tests-contract",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.13.0 || ^24.0.0 || >=26.0.0"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ../tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@pm-platform/core": "workspace:*",
+    "@pm-platform/storage": "workspace:*",
+    "@pm-platform/mcp": "workspace:*",
+    "@pm-platform/sdk": "workspace:*",
+    "@pm-platform/ai": "workspace:*",
+    "@pm-platform/server": "workspace:*",
+    "@pm-platform/console": "workspace:*",
+    "@pm-platform/cli": "workspace:*",
+    "@pm-platform/mcp-host": "workspace:*",
+    "@pm-platform/local-workspaces": "workspace:*",
+    "@pm-platform/plugin-settings": "workspace:*",
+    "@pm-platform/local-service": "workspace:*"
+  }
+}
