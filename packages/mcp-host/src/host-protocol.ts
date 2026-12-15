@@ -17,6 +17,7 @@ export type HostErrorReason = (typeof HOST_ERROR_REASONS)[number];
 export const PROJECT_BINDING_ERROR_REASONS = [
   "PROJECT_BINDING_REQUIRED",
   "PROJECT_NOT_RESOLVED",
+  "PROJECT_NOT_BOUND",
   "PROJECT_POINTER_INVALID",
   "WORKSPACE_FILE_INVALID",
   "WORKSPACE_FILE_DEPRECATED",
@@ -29,15 +30,17 @@ const PROJECT_BINDING_MESSAGES: Readonly<
   Record<ProjectBindingErrorReason, string>
 > = {
   PROJECT_BINDING_REQUIRED:
-    "No explicit projectId, no usable working directory and no active project in the local profile; pass the project id or the working directory, or run \"pm project init <projectId>\" in the repository.",
+    "This call needs a project context, but it has no explicit projectId and no working directory to resolve. Nothing was executed. Ask the user to choose a project and bind it for the current deployment mode with \"pm project init <projectId> --mode <solo|team>\"; another mode's binding and any profile project list are not fallbacks.",
   PROJECT_NOT_RESOLVED:
-    "No .pm/project.json declares a PM project for the supplied working directory or any of its parents; run \"pm project init <projectId>\" in the repository root and retry. The machine-wide workspaces.json map is no longer used.",
+    "No .pm/project.json declares a PM project for the supplied working directory or any of its parents; run \"pm project init <projectId> --mode <solo|team>\" in the repository root and retry. The machine-wide workspaces.json map is no longer used.",
+  PROJECT_NOT_BOUND:
+    "The current deployment mode has no project binding for this repository. This is a normal empty state: choose a project in the Console and bind it for this mode, or run \"pm project init <projectId> --mode <solo|team>\". No tool call was executed; another mode's binding or a profile project was not used.",
   PROJECT_POINTER_INVALID:
-    "A .pm/project.json for the supplied working directory or one of its parents exists but cannot be used (damaged JSON, missing or malformed projectId, or an unreadable file); fix or remove it and run \"pm project init <projectId>\" again. The broken pointer is never skipped in favour of a parent project.",
+    "A .pm/project.json for the supplied working directory or one of its parents exists but cannot be used (damaged JSON, missing or malformed projectId, or an unreadable file); fix or remove it and run \"pm project init <projectId> --mode <solo|team>\" again. The broken pointer is never skipped in favour of a parent project.",
   WORKSPACE_FILE_INVALID:
-    "The local PM workspace mapping file is invalid; delete it and declare the project with \"pm project init <projectId>\" instead.",
+    "The local PM workspace mapping file is invalid; delete it and declare the project with \"pm project init <projectId> --mode <solo|team>\" instead.",
   WORKSPACE_FILE_DEPRECATED:
-    "The machine-wide workspaces.json (or dsh-workspaces.json) map is deprecated and no longer resolves projects; run \"pm project init <projectId>\" in each repository and delete the old file.",
+    "The machine-wide workspaces.json (or dsh-workspaces.json) map is deprecated and no longer resolves projects; run \"pm project init <projectId> --mode <solo|team>\" in each repository and delete the old file.",
 };
 
 /** Bound of a caller-supplied working directory, matching the local map. */
@@ -238,14 +241,18 @@ export const HOST_AGENT_INSTRUCTIONS =
   "pm_* call that declares it. The host looks for .pm/project.json in that " +
   "directory and then in each parent, and injects the projectId it declares; " +
   "the directory never leaves this machine and is never forwarded to PM. When " +
-  "no pointer declares a project the call is rejected with " +
-  "PROJECT_NOT_RESOLVED: stop and ask the user to run \"pm project init " +
-  "<projectId>\" in the repository, and never guess from directory names, git " +
-  "remotes or other paths. A pointer that exists but cannot be read is " +
+  "the pointer has no binding for the current mode the call is rejected with " +
+  "PROJECT_NOT_BOUND: this is a normal empty state, so stop and ask the user " +
+  "to select a project and bind it with \"pm project init <projectId> --mode " +
+  "<solo|team>\"; never guess from directory names, git remotes or other " +
+  "paths. A pointer that exists but cannot be read is " +
   "rejected with PROJECT_POINTER_INVALID instead and is never skipped in " +
-  "favour of a parent project. An explicit projectId always wins over the " +
-  "directory. When neither is available the host falls back to the profile's " +
-  "active project, and rejects the call when that is missing too. The retired " +
+  "favour of a parent project. The host uses only the binding for its current " +
+  "deployment mode, which is local routing state; never pass a mode argument. " +
+  "An explicit projectId always wins over the directory. When neither is " +
+  "available the call is rejected: there is no fallback to the first project, " +
+  "another mode's binding, or the profile's activeProjectId. Never switch " +
+  "modes, credentials or services yourself. The retired " +
   "machine-wide workspaces.json map is never consulted. " +
   "The server authorizes each call against the owning user's membership. " +
   "Project creation is not available to agent credentials. Read pm_get_project " +
@@ -278,6 +285,7 @@ export function createInitializeResult(
   protocolVersion: string,
   connectionMode: HostConnectionMode,
   project: { readonly id: string; readonly name: string } | null = null,
+  deploymentMode: "solo" | "team" | null = null,
 ): Record<string, unknown> {
   return {
     protocolVersion,
@@ -287,6 +295,7 @@ export function createInitializeResult(
     _meta: {
       "pm-platform": {
         connectionMode,
+        ...(deploymentMode === null ? {} : { deploymentMode }),
         projectIdSource:
           project === null ? "tool-arguments" : "local-binding",
         // The host resolves a caller-supplied working directory locally and

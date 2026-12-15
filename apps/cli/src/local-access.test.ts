@@ -86,6 +86,8 @@ async function startMockServer(
     readonly deny?: boolean;
     readonly stateOverride?: string;
     readonly delay?: number;
+    /** When present, `/healthz` answers 200 with this deployment profile. */
+    readonly healthBody?: Record<string, unknown>;
   } = {},
 ): Promise<MockServer> {
   const tokenRequests: Record<string, unknown>[] = [];
@@ -96,6 +98,15 @@ async function startMockServer(
     });
     request.on("end", () => {
       response.setHeader("content-type", "application/json");
+      if (
+        request.url === "/healthz" &&
+        request.method === "GET" &&
+        options.healthBody !== undefined
+      ) {
+        response.statusCode = 200;
+        response.end(JSON.stringify(options.healthBody));
+        return;
+      }
       if (request.url === "/v1/agent-authorizations/token" && request.method === "POST") {
         tokenRequests.push(JSON.parse(body) as Record<string, unknown>);
         response.statusCode = options.tokenStatus ?? 200;
@@ -211,6 +222,10 @@ describe("pm auth login (browser authorization)", () => {
       expect(dto["projectId"]).toBe(PROJECT_ID);
       expect(dto["serverUrl"]).toBe(server.url);
       expect(dto["expiresAt"]).toBe("2027-03-13T14:58:48.000Z");
+      const stored = await readStore();
+      expect(stored?.["activeProfileId"]).toBe(dto["profileId"]);
+      const profiles = stored?.["profiles"] as readonly Record<string, unknown>[];
+      expect(profiles[0]?.["deploymentMode"]).toBe("team");
       // The credential never appears in the output, nor its secret half.
       expect(result.stdout).not.toContain(CREDENTIAL);
       expect(result.stdout).not.toMatch(/uat-/u);
@@ -502,6 +517,30 @@ describe("pm auth login (browser authorization)", () => {
     expect((await readStore())?.["activeProfileId"]).toBe("team");
   });
 
+  it("uses the server health profile to tag a Solo login and keeps the team route active", async () => {
+    const server = await startMockServer({
+      healthBody: { status: "ok", profile: "solo" },
+    });
+    try {
+      const result = await execute(
+        ["auth", "login", "--server", server.url, "--label", "my-solo", "--json"],
+        {
+          auth: {
+            env: env(),
+            openBrowser: fakeBrowser(() => undefined),
+          },
+        },
+      );
+      expect(result.exitCode, result.stderr).toBe(CLI_EXIT.ok);
+      const stored = await readStore();
+      const profiles = stored?.["profiles"] as readonly Record<string, unknown>[];
+      expect(profiles[0]?.["deploymentMode"]).toBe("solo");
+      expect(stored?.["activeProfileId"]).toBe(profiles[0]?.["id"]);
+    } finally {
+      await server.close();
+    }
+  });
+
   it("does not move the team active profile for a solo credential file", async () => {
     await writeFile(
       credentialsFile,
@@ -658,7 +697,10 @@ describe("pm project init / clear (local access)", () => {
     expect(dto["projectId"]).toBe("prj_demo");
     const text = await readFile(projectPointerPath(root), "utf8");
     const parsed = JSON.parse(text) as Record<string, unknown>;
-    expect(parsed).toEqual({ version: 1, projectId: "prj_demo" });
+    expect(parsed).toEqual({
+      version: 2,
+      bindings: { team: { projectId: "prj_demo" } },
+    });
     expect(text).not.toContain("agentId");
   });
 
@@ -670,7 +712,11 @@ describe("pm project init / clear (local access)", () => {
     expect(first.exitCode).toBe(CLI_EXIT.ok);
     expect(parseProjectPointer(await readFile(projectPointerPath(root), "utf8"))).toEqual({
       kind: "ready",
-      document: { version: 1, projectId: "prj_a", name: "项目甲" },
+      document: {
+        version: 2,
+        bindings: { team: { projectId: "prj_a", name: "项目甲" } },
+      },
+      legacy: false,
       ignoredFields: [],
     });
 
@@ -683,7 +729,7 @@ describe("pm project init / clear (local access)", () => {
     expect(conflict.stderr).toContain("--force");
     expect(readProjectPointer(root)).toMatchObject({
       kind: "ready",
-      document: { projectId: "prj_a" },
+      document: { bindings: { team: { projectId: "prj_a" } } },
     });
 
     const forced = await execute(
@@ -694,7 +740,7 @@ describe("pm project init / clear (local access)", () => {
     expect((JSON.parse(forced.stdout) as { resolved: string }).resolved).toBe("prj_a");
     expect(readProjectPointer(root)).toMatchObject({
       kind: "ready",
-      document: { projectId: "prj_b" },
+      document: { bindings: { team: { projectId: "prj_b" } } },
     });
   });
 
@@ -740,7 +786,10 @@ describe("pm project init / clear (local access)", () => {
     );
     expect(forced.exitCode).toBe(CLI_EXIT.ok);
     const text = await readFile(projectPointerPath(root), "utf8");
-    expect(JSON.parse(text)).toEqual({ version: 1, projectId: "prj_x" });
+    expect(JSON.parse(text)).toEqual({
+      version: 2,
+      bindings: { team: { projectId: "prj_x" } },
+    });
   });
 
   it("rejects invalid ids, names, unknown flags and secrets", async () => {
@@ -768,7 +817,11 @@ describe("pm project init / clear (local access)", () => {
     });
     const resolved = await resolveProjectForDirectory(root);
     expect(resolved.own).toBe("prj_resolve");
-    expect(resolved.nearest).toEqual({ directory: resolved.nearest?.directory, projectId: "prj_resolve" });
+    expect(resolved.nearest).toEqual({
+      directory: resolved.nearest?.directory,
+      projectId: "prj_resolve",
+      name: null,
+    });
     const output = await execute(["project", "resolve", "--dir", root, "--json"], {});
     expect(output.exitCode).toBe(CLI_EXIT.ok);
     expect((JSON.parse(output.stdout) as { resolved: string }).resolved).toBe("prj_resolve");
@@ -915,6 +968,74 @@ describe("pm connection (connection profiles)", () => {
 
   it("formats an empty connection list", () => {
     expect(formatConnectionList([])).toContain("已登记连接：无");
+  });
+
+  it("switches mode and connection together, and rejects a mismatch", async () => {
+    const teamCredential = `uat-team-cli_${"t".repeat(40)}`;
+    const soloCredential = `uat-solo-cli_${"s".repeat(40)}`;
+    await writeFile(
+      credentialsFile,
+      JSON.stringify({
+        version: 2,
+        activeProfileId: "team-connection",
+        profiles: [
+          {
+            id: "team-connection",
+            label: "团队",
+            serverUrl: "https://pm.example.com",
+            credential: teamCredential,
+            agentId: "agent-team",
+            deploymentMode: "team",
+            projects: [],
+          },
+          {
+            id: "solo-connection",
+            label: "单人",
+            serverUrl: "http://127.0.0.1:3100",
+            credential: soloCredential,
+            agentId: "agent-solo",
+            deploymentMode: "solo",
+            projects: [],
+          },
+        ],
+      }),
+      "utf8",
+    );
+    const use = (argv: readonly string[]) =>
+      execute(argv, { connection: { env: env() } });
+
+    const listed = await use(["connection", "list", "--json"]);
+    const connections = (JSON.parse(listed.stdout) as {
+      connections: { name: string; deploymentMode: string }[];
+    }).connections;
+    expect(connections.map((connection) => connection.deploymentMode).sort()).toEqual(["solo", "team"]);
+
+    const mismatch = await use(["connection", "use", "--name", "team-connection", "--mode", "solo", "--json"]);
+    expect(mismatch.exitCode).toBe(CLI_EXIT.config);
+    expect(mismatch.stderr).toContain("模式和连接必须在同一次选择中匹配");
+    expect(mismatch.stderr).not.toContain(teamCredential);
+    expect((await readStore())?.["activeProfileId"]).toBe("team-connection");
+
+    const solo = await use(["connection", "use", "--name", "solo-connection", "--mode", "solo", "--json"]);
+    expect(solo.exitCode, solo.stderr).toBe(CLI_EXIT.ok);
+    expect(solo.stdout).not.toContain(soloCredential);
+    expect(solo.stdout).not.toContain(teamCredential);
+    const selected = JSON.parse(solo.stdout) as {
+      connection: { name: string; active: boolean; deploymentMode: string };
+    };
+    expect(selected.connection).toMatchObject({
+      name: "solo-connection",
+      active: true,
+      deploymentMode: "solo",
+    });
+    expect((await readStore())?.["activeProfileId"]).toBe("solo-connection");
+
+    const back = await use(["connection", "use", "--name", "team-connection", "--json"]);
+    expect(back.exitCode).toBe(CLI_EXIT.ok);
+    expect((await readStore())?.["activeProfileId"]).toBe("team-connection");
+    expect((await use(["connection", "use", "--name", "solo-connection", "--mode", "other"])).exitCode)
+      .toBe(CLI_EXIT.usage);
+    expect((await use(["connection", "use", "--mode", "solo"])).exitCode).toBe(CLI_EXIT.usage);
   });
 });
 

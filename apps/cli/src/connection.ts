@@ -15,6 +15,7 @@ import {
   listConnections,
   registerConnection,
   removeConnection,
+  selectConnection,
   validateServerOrigin,
   type ConnectionView,
 } from "@pm-platform/plugin-settings";
@@ -23,8 +24,8 @@ import { CLI_EXIT } from "./contract.js";
 import type { CliExitCode } from "./contract.js";
 import { formatConnectionList } from "./format.js";
 
-/** The four actions this command exposes. */
-export const CONNECTION_ACTIONS = ["add", "list", "test", "remove"] as const;
+/** The actions this command exposes. */
+export const CONNECTION_ACTIONS = ["add", "list", "test", "use", "remove"] as const;
 
 export type ConnectionAction = (typeof CONNECTION_ACTIONS)[number];
 
@@ -44,6 +45,8 @@ export interface ConnectionDocument {
   readonly credentialId: string;
   readonly hasCredential: boolean;
   readonly active: boolean;
+  /** Local deployment route selected together with this connection. */
+  readonly deploymentMode: "solo" | "team";
   readonly loopback: boolean;
   readonly projectIds: readonly string[];
 }
@@ -59,6 +62,7 @@ function toDocument(connection: ConnectionView): ConnectionDocument {
     credentialId: connection.credentialId,
     hasCredential,
     active: connection.active,
+    deploymentMode: connection.deploymentMode,
     loopback: isLoopbackOrigin(connection.serverUrl),
     projectIds: connection.projectIds,
   };
@@ -159,6 +163,7 @@ export async function runConnectionAction(
     readonly serverUrl?: string | null;
     readonly label?: string | null;
     readonly name?: string | null;
+    readonly deploymentMode?: "solo" | "team" | null;
   },
   deps: ConnectionDeps = {},
 ): Promise<ConnectionRunResult> {
@@ -231,6 +236,22 @@ export async function runConnectionAction(
       test: result,
       message: result.detail,
       exitCode: result.ok ? CLI_EXIT.ok : CLI_EXIT.connection,
+    };
+  }
+  if (action === "use") {
+    const connection = await selectConnection(env, {
+      name: input.name,
+      ...(input.deploymentMode === undefined || input.deploymentMode === null
+        ? {}
+        : { deploymentMode: input.deploymentMode }),
+    });
+    return {
+      action,
+      connection: toDocument(connection),
+      connections: all(),
+      test: null,
+      message: `已选择连接 ${connection.label}（${connection.serverUrl}，${connection.deploymentMode} 模式）。当前模式与连接由这一次选择同时生效。`,
+      exitCode: CLI_EXIT.ok,
     };
   }
   const result = await removeConnection(env, input.name);

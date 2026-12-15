@@ -67,6 +67,7 @@ import {
 } from "./rows.js";
 import { runMigrations } from "./schema.js";
 import type { MigrationResult } from "./schema.js";
+import { appendTenantAudit } from "./tenant-audit.js";
 import {
   MembershipStorage,
   autoJoinDefaultAgent,
@@ -1648,6 +1649,66 @@ export class PostgresStorage {
         createdAt: request.occurredAt,
       });
       return { ...response, idempotentReplay: false };
+    });
+  }
+
+  /**
+   * Ensures the single local owner exists without creating a project.
+   *
+   * This is the owner-only half of a Solo bootstrap. It is idempotent and
+   * validated against the persisted principal, so a restart reuses the owner
+   * rather than rewriting identity. The insert and its tenant audit event are
+   * one transaction; no project, membership, repository pointer or credential
+   * is written here.
+   */
+  async ensureBootstrapOwner(input: {
+    readonly principal: Principal;
+    readonly occurredAt: string;
+  }): Promise<{ readonly principalId: string; readonly created: boolean }> {
+    const principal = input.principal;
+    if (principal.kind !== "user") {
+      throw invalidWrite("The bootstrap owner must be a user principal.");
+    }
+    return this.#runAtomic(async (tx) => {
+      await tx.query(
+        "SELECT pg_advisory_xact_lock(76007003, hashtext($1)) AS owner_lock",
+        [principal.id],
+      );
+      const existing = await findPrincipal(tx, principal.id);
+      if (existing !== null) {
+        if (
+          existing.tenantId !== principal.tenantId ||
+          existing.kind !== principal.kind ||
+          existing.authSubject !== principal.authSubject ||
+          existing.createdAt !== principal.createdAt
+        ) {
+          throw new StorageError(
+            "PRINCIPAL_CONFLICT",
+            "An existing principal does not match the bootstrapped owner.",
+          );
+        }
+        return { principalId: existing.id, created: false };
+      }
+      await tx.query(
+        `INSERT INTO principals (id, tenant_id, data, created_at, updated_at)
+         VALUES ($1, $2, $3::jsonb, $4, $5)`,
+        [
+          principal.id,
+          principal.tenantId,
+          JSON.stringify(principal),
+          principal.createdAt,
+          principal.updatedAt,
+        ],
+      );
+      await appendTenantAudit(tx, {
+        tenantId: principal.tenantId,
+        action: "principal.created",
+        actor: principal,
+        targetPrincipalId: principal.id,
+        details: { source: "solo-bootstrap" },
+        occurredAt: input.occurredAt,
+      });
+      return { principalId: principal.id, created: true };
     });
   }
 

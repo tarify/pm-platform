@@ -2,11 +2,10 @@
  * `pm solo` — the single-person deployment profile (Solo).
  *
  * The command owns the machine-side state of the solo profile: it starts the
- * solo server, keeps the profile's own credential file up to date and writes
- * the working directory's `.pm/project.json` pointer so a call that carries a
- * `sourceDirectory` — or a host that walks up from a sub-directory — resolves
- * to the solo default project (project resolution). The retired machine-wide
- * `workspaces.json` map is neither read nor written.
+ * solo server and keeps the profile's own credential file up to date. Startup
+ * creates no default project and writes no repository binding: projects are
+ * chosen through the Console, and `.pm/project.json` is bound explicitly per
+ * mode with `pm project init --mode`.
  *
  * It never rewrites the team profile's credential file and never changes the
  * store-level active profile of a shared credential file (E11).
@@ -63,6 +62,7 @@ const TEAM_PROFILE_ENV_NAMES = [
   "PM_AGENT_BEARER",
   "PM_AGENT_TOKEN",
   "PM_CONNECTION_FILE",
+  "PM_DEPLOYMENT_MODE",
   "PM_CONSOLE_COOKIE_SECURE",
   "PM_CONSOLE_ROOT",
   "PM_DATABASE_URL",
@@ -98,7 +98,8 @@ export interface SoloPaths {
 export interface SoloState {
   readonly version: 1;
   readonly profile: "solo";
-  readonly projectId: string;
+  /** Present only in state files written by older default-project builds. */
+  readonly projectId?: string;
   readonly tenantId: string;
   readonly ownerId: string;
   readonly host: string;
@@ -231,7 +232,12 @@ export async function readSoloState(
   if (
     record["version"] !== 1 ||
     typeof record["url"] !== "string" ||
-    typeof record["pid"] !== "number" ||
+    typeof record["pid"] !== "number"
+  ) {
+    return null;
+  }
+  if (
+    record["projectId"] !== undefined &&
     typeof record["projectId"] !== "string"
   ) {
     return null;
@@ -358,13 +364,13 @@ function createSoloClient(url: string, deps: SoloDeps): PmClient {
 }
 
 interface SoloHostSetup {
-  readonly projectId: string;
-  readonly projectName: string;
+  readonly projectId: string | null;
+  readonly projectName: string | null;
   readonly agentId: string;
   readonly credential: string;
   readonly reusedCredential: boolean;
-  /** `.pm/project.json` written, reused or refused. */
-  readonly projectPointer: SoloProjectPointerReport;
+  /** Startup never writes a binding; null is the normal empty state. */
+  readonly projectPointer: null;
 }
 
 /** Non-secret report of the pointer step; paths and ids only. */
@@ -383,7 +389,10 @@ export interface SoloProjectPointerReport {
 }
 
 /**
- * Writes or reuses `<directory>/.pm/project.json` for the solo project.
+ * Explicit helper that writes or reuses a Solo-mode binding in
+ * `<directory>/.pm/project.json`. `pm solo start` never calls it: a project
+ * binding is always a separate user action, and only the `solo` slot is
+ * written while the `team` slot is preserved.
  *
  * - No pointer: written, so every host on this machine resolves the directory.
  * - Same project: left untouched (reused).
@@ -397,7 +406,7 @@ export async function ensureSoloProjectPointer(
   projectId: string,
 ): Promise<SoloProjectPointerReport> {
   const root = resolve(directory);
-  const result = await ensureProjectPointer(root, projectId);
+  const result = await ensureProjectPointer(root, projectId, { mode: "solo" });
   if (result.outcome === "conflict") {
     return {
       directory: root,
@@ -408,8 +417,8 @@ export async function ensureSoloProjectPointer(
       message: `${result.filePath} 已指向另一个项目（${result.projectId}），未覆盖；请改用其他目录或显式指定项目。`,
     };
   }
-  const own = await readProjectPointer(root);
-  const parent = await findProjectPointer(dirname(root));
+  const own = await readProjectPointer(root, "solo");
+  const parent = await findProjectPointer(dirname(root), "solo");
   const conflictingParent =
     parent !== null && parent.projectId !== projectId ? parent.projectId : null;
   if (result.outcome === "unchanged") {
@@ -511,8 +520,10 @@ async function credentialStillWorks(
 }
 
 /**
- * Prepares the host side of the solo profile: the agent, its project
- * membership, the profile's own credential file and the workspace mapping.
+ * Prepares the host side of the solo profile: its agent and its own credential
+ * file. It grants no project membership and writes no project binding. Future
+ * projects created by this owner automatically include the owner's default
+ * agent through the ordinary project-membership rule.
  */
 export async function ensureSoloHostReady(
   state: SoloState,
@@ -520,11 +531,6 @@ export async function ensureSoloHostReady(
   deps: SoloDeps,
 ): Promise<SoloHostSetup> {
   const client = createSoloClient(state.url, deps);
-  const session = await client.getConsoleSession();
-  const project = session.projects[0];
-  if (project === undefined) {
-    throw new SoloCommandError("单人模式没有可用项目；请检查服务日志。");
-  }
 
   const agents = await client.listAgents();
   let agentId = agents.agents.find(
@@ -540,20 +546,6 @@ export async function ensureSoloHostReady(
       );
     }
     agentId = created.agentId;
-  }
-
-  const memberships = await client.listMemberships(project.id);
-  const member = memberships.items.find(
-    (entry) => entry.principalId === agentId,
-  );
-  if (member === undefined) {
-    const snapshot = await client.getProject(project.id);
-    await client.grantMembership(project.id, {
-      principalId: agentId,
-      role: "agent",
-      expectedRevision: snapshot.revision,
-      idempotencyKey: `solo-grant-${project.id}-${agentId}`,
-    });
   }
 
   const stored = await readStoredCredential(paths.credentialFile);
@@ -587,39 +579,34 @@ export async function ensureSoloHostReady(
         credential,
         agentId,
         agents: [{ id: agentId, label: SOLO_AGENT_DISPLAY_NAME }],
-        projects: [{ id: project.id, name: project.name }],
-        activeProjectId: project.id,
+        deploymentMode: "solo" as const,
         registration: null,
       };
       if (profile === undefined) {
-        draft.profiles.push(next);
+        draft.profiles.push({
+          ...next,
+          projects: [],
+          activeProjectId: null,
+        });
       } else {
         profile.label = next.label;
         profile.serverUrl = next.serverUrl;
         profile.credential = next.credential;
         profile.agentId = next.agentId;
         profile.agents = next.agents;
-        profile.projects = next.projects;
-        profile.activeProjectId = next.activeProjectId;
+        profile.deploymentMode = "solo";
       }
       draft.activeProfileId = SOLO_PROFILE_ID;
     },
   );
 
-  // project resolution: the repository itself carries the pointer. Nothing is written
-  // to the retired machine-wide map.
-  const projectPointer = await ensureSoloProjectPointer(
-    deps.directory ?? deps.cwd ?? process.cwd(),
-    project.id,
-  );
-
   return {
-    projectId: project.id,
-    projectName: project.name,
+    projectId: null,
+    projectName: null,
     agentId,
     credential,
     reusedCredential,
-    projectPointer,
+    projectPointer: null,
   };
 }
 
@@ -696,7 +683,7 @@ async function statusSolo(
       ...baseResult(action, paths),
       running: healthy,
       url: state.url,
-      projectId: state.projectId,
+      projectId: null,
       pid: state.pid,
       dataDir: state.dataDir,
       snapshotDir: state.snapshotDir,
@@ -730,7 +717,7 @@ async function openSolo(
       ...baseResult(action, paths),
       running: true,
       url: state.url,
-      projectId: state.projectId,
+      projectId: null,
       pid: state.pid,
       message: `已打开 ${state.url}`,
     },
@@ -776,7 +763,7 @@ async function stopSolo(
     result: {
       ...baseResult(action, paths),
       url: state.url,
-      projectId: state.projectId,
+      projectId: null,
       pid: state.pid,
       message: `PM Solo 已停止；数据保留在 ${state.dataDir}。`,
     },
@@ -820,14 +807,11 @@ async function startSolo(
         dataDir: existing.dataDir,
         snapshotDir: existing.snapshotDir,
         credentialFile: existing.credentialFile,
-        projectDirectory: ready.projectPointer.directory,
-        projectPointerFile: ready.projectPointer.filePath,
-        projectPointer: ready.projectPointer.outcome,
-        projectPointerConflict:
-          ready.projectPointer.outcome === "conflict"
-            ? ready.projectPointer.projectId
-            : null,
-        projectPointerMessage: ready.projectPointer.message,
+        projectDirectory: null,
+        projectPointerFile: null,
+        projectPointer: null,
+        projectPointerConflict: null,
+        projectPointerMessage: null,
         credentialReused: ready.reusedCredential,
         message: `PM Solo 已在运行：${existing.url}`,
       },
@@ -892,14 +876,11 @@ async function startSolo(
       dataDir: state.dataDir,
       snapshotDir: state.snapshotDir,
       credentialFile: state.credentialFile,
-      projectDirectory: ready.projectPointer.directory,
-      projectPointerFile: ready.projectPointer.filePath,
-      projectPointer: ready.projectPointer.outcome,
-      projectPointerConflict:
-        ready.projectPointer.outcome === "conflict"
-          ? ready.projectPointer.projectId
-          : null,
-      projectPointerMessage: ready.projectPointer.message,
+      projectDirectory: null,
+      projectPointerFile: null,
+      projectPointer: null,
+      projectPointerConflict: null,
+      projectPointerMessage: null,
       credentialReused: ready.reusedCredential,
       message: `PM Solo 已就绪：${state.url}`,
     },

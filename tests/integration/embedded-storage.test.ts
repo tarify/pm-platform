@@ -181,3 +181,72 @@ describe("embedded PostgreSQL adapter", () => {
     await restored.close();
   });
 });
+
+describe("Solo owner bootstrap storage", () => {
+  it("creates only the user principal, idempotently and without a project or membership", async () => {
+    const dataDir = await makeDataDir();
+    const { storage, close } = await openStorage(dataDir);
+    const identity = createIdentity({ suffix: "solo-owner" });
+
+    const first = await storage.ensureBootstrapOwner({
+      principal: identity.principal,
+      occurredAt: "2026-12-02T00:00:05.000Z",
+    });
+    expect(first).toEqual({ principalId: identity.principal.id, created: true });
+
+    const again = await storage.ensureBootstrapOwner({
+      principal: identity.principal,
+      occurredAt: "2026-12-02T00:00:06.000Z",
+    });
+    expect(again).toEqual({ principalId: identity.principal.id, created: false });
+
+    const changed = await storage.ensureBootstrapOwner({
+      principal: { ...identity.principal, authSubject: "oidc|someone-else" },
+      occurredAt: "2026-12-02T00:00:07.000Z",
+    }).then(
+      () => "unexpected success",
+      (error: unknown) =>
+        error !== null && typeof error === "object" && "code" in error
+          ? String((error as { code?: unknown }).code)
+          : String(error),
+    );
+    expect(changed).toBe("PRINCIPAL_CONFLICT");
+
+    // A non-user identity can never be the bootstrapped owner.
+    await expect(
+      storage.ensureBootstrapOwner({
+        principal: { ...identity.principal, kind: "agent" },
+        occurredAt: "2026-12-02T00:00:08.000Z",
+      }),
+    ).rejects.toThrow();
+
+    // The same owner can afterwards create its first project explicitly.
+    const bootstrapped = await storage.bootstrapProject(bootstrapInput(identity));
+    expect(bootstrapped.revision).toBe(1);
+    const snapshot = await storage.getProject({
+      projectId: identity.project.id,
+      audit: identity.audit,
+    });
+    expect(snapshot.project.tenantId).toBe(identity.principal.tenantId);
+    await close();
+  });
+
+  it("serializes concurrent owner bootstrap attempts", async () => {
+    const dataDir = await makeDataDir();
+    const { storage, close } = await openStorage(dataDir);
+    const identity = createIdentity({ suffix: "solo-concurrent" });
+    const attempts = await Promise.all(
+      [1, 2, 3, 4].map((index) =>
+        storage.ensureBootstrapOwner({
+          principal: identity.principal,
+          occurredAt: `2026-12-02T00:00:0${String(index)}.000Z`,
+        }),
+      ),
+    );
+    expect(attempts.filter((attempt) => attempt.created)).toHaveLength(1);
+    expect(new Set(attempts.map((attempt) => attempt.principalId))).toEqual(
+      new Set([identity.principal.id]),
+    );
+    await close();
+  });
+});

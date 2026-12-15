@@ -3,14 +3,20 @@
  *
  * A host that knows the working directory of a session, including a native
  * host or the shared MCP host from the directory the caller supplies, decides which PM
- * project a call belongs to. Resolution is ordered and explicit; when nothing
- * matches, the call fails with `PROJECT_NOT_RESOLVED` and writes nothing,
- * instead of guessing or silently using another project.
+ * project a call belongs to. Resolution is ordered and explicit, and is
+ * scoped to one deployment mode (`solo` or `team`). A valid repository pointer
+ * with no binding for that mode is a normal empty state; the host must ask the
+ * user to choose and bind a project instead of guessing or using another
+ * project. `resolveProjectForDirectory` keeps the historical throwing contract
+ * with `PROJECT_NOT_RESOLVED`; hosts that need the empty state use
+ * `resolveProjectForMode`, which returns null.
  *
  * The only active directory→project source is the
- * `.pm/project.json` pointer: a repository commits one, `pm project init`
- * writes one, and `pm solo start` reuses or creates one in its working
- * directory. The former machine-wide map (`workspaces.json`, and its
+ * `.pm/project.json` pointer: a repository commits one and `pm project init
+ * <projectId> --mode <solo|team>` writes one, keeping the other mode's binding
+ * intact. Version 1 files remain readable as a single binding for both modes;
+ * an explicit write upgrades them to version 2. `pm solo start` never creates
+ * or edits a pointer. The former machine-wide map (`workspaces.json`, and its
  * legacy sibling `dsh-workspaces.json`) no longer participates in
  * resolution. It is still *read* so a stale file can be reported to the user
  * with an explicit deprecation notice; it is never written.
@@ -41,7 +47,7 @@ export const WORKSPACE_FILE_ENV = "PM_WORKSPACE_FILE";
  * Name of the deprecated machine-wide mapping file.
  *
  * Nothing resolves through it any more: a repository declares its project in
- * `.pm/project.json`, written by `pm project init` (or `pm solo start`).
+ * `.pm/project.json`, written explicitly by `pm project init --mode`.
  */
 export const WORKSPACE_FILE_NAME = "workspaces.json";
 
@@ -120,19 +126,20 @@ export class WorkspaceError extends Error {
 }
 
 /** The one canonical way to declare a repository's PM project. */
-export const PROJECT_POINTER_INIT_HINT = "pm project init <projectId>";
+export const PROJECT_POINTER_INIT_HINT =
+  "pm project init <projectId> --mode <solo|team>";
 
 export const WORKSPACE_ERROR_MESSAGES: Readonly<
   Record<WorkspaceErrorReason, string>
 > = {
   PROJECT_NOT_RESOLVED:
-    `No .pm/project.json declares a PM project for this directory or any parent, and no project is active in the local profile; run "${PROJECT_POINTER_INIT_HINT}" in the repository root to create .pm/project.json, then retry.`,
+    `No .pm/project.json declares a PM project for this directory or any parent in the current deployment mode; run "${PROJECT_POINTER_INIT_HINT}" in the repository root to bind one, then retry.`,
   WORKSPACE_FILE_INVALID:
-    "The local PM workspace mapping file is invalid; it is no longer used for project resolution, so delete it and run \"pm project init <projectId>\" in the repository instead.",
+    `The local PM workspace mapping file is invalid; it is no longer used for project resolution, so delete it and run "${PROJECT_POINTER_INIT_HINT}" in the repository instead.`,
   WORKSPACE_FILE_DEPRECATED:
-    "The machine-wide workspace mapping file is deprecated and no longer resolves projects; run \"pm project init <projectId>\" in each repository and delete the old file.",
+    `The machine-wide workspace mapping file is deprecated and no longer resolves projects; run "${PROJECT_POINTER_INIT_HINT}" in each repository and delete the old file.`,
   PROJECT_POINTER_INVALID:
-    "The .pm/project.json pointer cannot be used; fix or remove it, then run \"pm project init <projectId>\" again.",
+    `The .pm/project.json pointer cannot be used; fix or remove it, then run "${PROJECT_POINTER_INIT_HINT}" again.`,
 };
 
 /** Where the mapping file lives for a given environment. */
@@ -342,16 +349,40 @@ export function isWithin(child: string, parent: string): boolean {
   return left.startsWith(withSeparator);
 }
 
+/** Deployment contexts a repository can bind a project for. */
+export const PROJECT_POINTER_MODES = ["solo", "team"] as const;
+export type ProjectDeploymentMode = (typeof PROJECT_POINTER_MODES)[number];
+
+/** One mode's repository binding. `name` is a display hint only. */
+export interface ProjectPointerBinding {
+  readonly projectId: string;
+  readonly name: string | null;
+}
+
+/** Both mode slots; an omitted slot is a valid unbound state. */
+export type ProjectPointerBindings = Readonly<
+  Partial<Record<ProjectDeploymentMode, ProjectPointerBinding>>
+>;
+
 /** Outcome of reading one directory's `.pm/project.json`. */
 export type ProjectPointerRead =
   /** No pointer file here; the walk may continue upward. */
   | { readonly kind: "absent" }
-  /** A pointer exists and names a valid project. */
-  | { readonly kind: "present"; readonly projectId: string; readonly path: string }
+  /**
+   * A pointer exists and names valid projects per mode. Version 1 is the
+   * legacy single-binding file; it is read for compatibility and maps to
+   * both mode slots.
+   */
+  | {
+      readonly kind: "present";
+      readonly version: 1 | 2;
+      readonly bindings: ProjectPointerBindings;
+      readonly path: string;
+    }
   /**
    * A pointer exists but cannot be trusted (damaged JSON, wrong shape, missing
-   * or malformed `projectId`, unreadable file). : this stops the walk —
-   * a broken pointer must never be skipped in favour of a parent project.
+   * or malformed `projectId`, unreadable file). A broken pointer is never
+   * skipped in favour of another mode or a parent project.
    */
   | {
       readonly kind: "unusable";
@@ -360,9 +391,103 @@ export type ProjectPointerRead =
       readonly problem: string;
     };
 
+export const PROJECT_POINTER_VERSION = 2;
+
 /** Absolute path of one directory's pointer file. */
 export function projectPointerFile(directory: string): string {
   return join(resolve(directory), ".pm", "project.json");
+}
+
+/**
+ * Validates an already-parsed `.pm/project.json` value. Kept pure so the CLI
+ * and hosts share exactly one pointer schema and error vocabulary.
+ */
+export function parseProjectPointerValue(
+  value: unknown,
+  path: string,
+): ProjectPointerRead {
+  if (!isRecord(value)) {
+    return { kind: "unusable", path, problem: "顶层必须是 JSON 对象" };
+  }
+  const version = value["version"] ?? 1;
+  if (version === 1) {
+    const projectId = value["projectId"];
+    if (!validProjectId(projectId)) {
+      return {
+        kind: "unusable",
+        path,
+        problem:
+          projectId === undefined
+            ? "缺少 projectId"
+            : "projectId 形态非法（需为字母、数字、下划线或连字符）",
+      };
+    }
+    const rawName = value["name"];
+    let name: string | null = null;
+    if (rawName !== undefined && rawName !== null) {
+      if (!validName(rawName)) {
+        return {
+          kind: "unusable",
+          path,
+          problem: "name 形态非法（需为非空且不含控制字符的显示名）",
+        };
+      }
+      name = rawName;
+    }
+    const binding: ProjectPointerBinding = { projectId, name };
+    return {
+      kind: "present",
+      version: 1,
+      path,
+      bindings: { solo: binding, team: binding },
+    };
+  }
+  if (version !== 2) {
+    return {
+      kind: "unusable",
+      path,
+      problem: `version 必须为 1 或 ${String(PROJECT_POINTER_VERSION)}`,
+    };
+  }
+  const rawBindings = value["bindings"];
+  if (!isRecord(rawBindings)) {
+    return { kind: "unusable", path, problem: "version 2 需要 bindings 对象" };
+  }
+  const bindings: Partial<Record<ProjectDeploymentMode, ProjectPointerBinding>> = {};
+  for (const mode of PROJECT_POINTER_MODES) {
+    const raw = rawBindings[mode];
+    if (raw === undefined || raw === null) {
+      continue;
+    }
+    if (!isRecord(raw)) {
+      return { kind: "unusable", path, problem: `bindings.${mode} 必须是对象` };
+    }
+    const projectId = raw["projectId"];
+    if (!validProjectId(projectId)) {
+      return {
+        kind: "unusable",
+        path,
+        problem:
+          projectId === undefined
+            ? `bindings.${mode} 缺少 projectId`
+            : `bindings.${mode}.projectId 形态非法（需为字母、数字、下划线或连字符）`,
+      };
+    }
+    const rawName = raw["name"];
+    let name: string | null = null;
+    if (rawName !== undefined && rawName !== null) {
+      if (!validName(rawName)) {
+        return {
+          kind: "unusable",
+          path,
+          problem: `bindings.${mode}.name 形态非法（需为非空且不含控制字符的显示名）`,
+        };
+      }
+      name = rawName;
+    }
+    bindings[mode] = { projectId, name };
+  }
+  return { kind: "present", version: 2, path, bindings };
 }
 
 /**
@@ -392,21 +517,15 @@ export async function readProjectPointerState(
   } catch {
     return { kind: "unusable", path, problem: "不是合法 JSON" };
   }
-  if (!isRecord(value)) {
-    return { kind: "unusable", path, problem: "顶层必须是 JSON 对象" };
-  }
-  const projectId = value["projectId"];
-  if (!validProjectId(projectId)) {
-    return {
-      kind: "unusable",
-      path,
-      problem:
-        projectId === undefined
-          ? "缺少 projectId"
-          : "projectId 形态非法（需为字母、数字、下划线或连字符）",
-    };
-  }
-  return { kind: "present", projectId, path };
+  return parseProjectPointerValue(value, path);
+}
+
+/** The binding one mode selects from a parsed pointer, or null for no binding. */
+export function projectPointerBinding(
+  read: Extract<ProjectPointerRead, { readonly kind: "present" }>,
+  mode: ProjectDeploymentMode,
+): ProjectPointerBinding | null {
+  return read.bindings[mode] ?? null;
 }
 
 /** The `PROJECT_POINTER_INVALID` error for one unusable pointer file. */
@@ -431,12 +550,15 @@ export function projectPointerInvalidError(
  */
 export async function readProjectPointer(
   directory: string,
+  mode: ProjectDeploymentMode = "team",
 ): Promise<string | null> {
   const read = await readProjectPointerState(directory);
   if (read.kind === "unusable") {
     throw projectPointerInvalidError(read, resolve(directory));
   }
-  return read.kind === "present" ? read.projectId : null;
+  return read.kind === "present"
+    ? (projectPointerBinding(read, mode)?.projectId ?? null)
+    : null;
 }
 
 /**
@@ -449,12 +571,27 @@ export async function readProjectPointer(
  */
 export async function findProjectPointer(
   start: string,
-): Promise<{ readonly directory: string; readonly projectId: string } | null> {
+  mode: ProjectDeploymentMode = "team",
+): Promise<{
+  readonly directory: string;
+  readonly projectId: string;
+  readonly name?: string;
+} | null> {
   let current = resolve(start);
   for (;;) {
     const read = await readProjectPointerState(current);
     if (read.kind === "present") {
-      return { directory: current, projectId: read.projectId };
+      const binding = projectPointerBinding(read, mode);
+      if (binding === null) {
+        // The nearest pointer belongs to another mode or has no binding for
+        // this one. That is the normal empty state; never continue upward.
+        return null;
+      }
+      return {
+        directory: current,
+        projectId: binding.projectId,
+        ...(binding.name === null ? {} : { name: binding.name }),
+      };
     }
     if (read.kind === "unusable") {
       throw projectPointerInvalidError(read, current);
@@ -557,10 +694,10 @@ export function deprecatedWorkspaceFileError(
 /* `.pm/project.json` writer (`pm project init`, `pm solo start`)             */
 /* -------------------------------------------------------------------------- */
 
-/** The exact shape of a committed project pointer . */
+/** The serialized version-2 pointer document. */
 export interface ProjectPointer {
-  readonly version: typeof WORKSPACE_FILE_VERSION;
-  readonly projectId: string;
+  readonly version: typeof PROJECT_POINTER_VERSION;
+  readonly bindings: ProjectPointerBindings;
 }
 
 /** Pointer file written, reused or refused. */
@@ -578,17 +715,26 @@ export interface EnsureProjectPointerResult {
   readonly filePath: string;
   /** Project id the pointer now declares (the existing one on conflict). */
   readonly projectId: string;
+  readonly mode: ProjectDeploymentMode;
+}
+
+export interface EnsureProjectPointerOptions {
+  /** Deployment context the repository binding belongs to. */
+  readonly mode: ProjectDeploymentMode;
+  /** Optional display hint stored beside projectId. */
+  readonly name?: string | null;
 }
 
 /**
  * Writes or reuses `<directory>/.pm/project.json`.
  *
  * - Missing file: written atomically under the lock every local config writer
- *   shares. The committed file keeps the documented two-field shape, so the
- *   `configVersion` bookkeeping `mutateConfigFile` adds is stripped.
- * - Same `projectId`: reported as `unchanged`; the file is not touched.
- * - Different `projectId`: reported as `conflict`; nothing is written and the
- *   existing pointer is preserved byte for byte.
+ *   shares. The committed document is version 2 with `bindings[<mode>]`.
+ * - The same mode already names this `projectId`: reported as `unchanged`
+ *   unless only the display `name` changed.
+ * - The same mode names another `projectId`: reported as `conflict`; nothing
+ *   is written and the existing pointer is preserved byte for byte.
+ * - Bindings of the other mode are preserved.
  *
  * The pointer never carries `agentId`: that is machine state and belongs in
  * the local agent declaration ; a committed `agentId` would let
@@ -597,9 +743,12 @@ export interface EnsureProjectPointerResult {
 export async function ensureProjectPointer(
   directory: string,
   projectId: string,
+  options: EnsureProjectPointerOptions,
 ): Promise<EnsureProjectPointerResult> {
   const root = resolve(directory);
-  if (!validProjectId(projectId)) {
+  const { mode } = options;
+  const name = options.name ?? null;
+  if (!validProjectId(projectId) || !PROJECT_POINTER_MODES.includes(mode)) {
     throw new WorkspaceError(
       "PROJECT_POINTER_INVALID",
       "A valid PM project id (letters, digits, `_` or `-`) is required to write .pm/project.json.",
@@ -614,23 +763,59 @@ export async function ensureProjectPointer(
   if (existing.kind === "unusable") {
     throw projectPointerInvalidError(existing, root);
   }
-  if (existing.kind === "present" && existing.projectId === projectId) {
-    return { outcome: "unchanged", filePath, projectId };
+  if (name !== null && !validName(name)) {
+    throw new WorkspaceError(
+      "PROJECT_POINTER_INVALID",
+      "A non-empty display name without control characters is required to write .pm/project.json.",
+      root,
+    );
   }
-  if (existing.kind === "present") {
-    return { outcome: "conflict", filePath, projectId: existing.projectId };
+  const current = existing.kind === "present" ? existing.bindings[mode] : undefined;
+  if (current !== undefined && current.projectId !== projectId) {
+    return {
+      outcome: "conflict",
+      filePath,
+      projectId: current.projectId,
+      mode,
+    };
+  }
+  const nextBinding: ProjectPointerBinding = { projectId, name };
+  if (
+    current !== undefined &&
+    current.projectId === projectId &&
+    (name === null || current.name === name)
+  ) {
+    return { outcome: "unchanged", filePath, projectId, mode };
   }
   await mkdir(dirname(filePath), { recursive: true });
-  // A committed pointer must stay the documented two-field shape, so it is
+  // A committed pointer must stay the documented schema, so it is
   // written with the shared lock + atomic-rename primitive directly:
   // `mutateConfigFile` would add `configVersion` bookkeeping that has no
   // meaning in a file other machines clone. Between the pointer read above and
   // this write another process may have created the file; the post-write read
   // detects that and reports the conflict rather than silently replacing it.
   try {
+    const serializedBindings: Record<
+      string,
+      { projectId: string; name?: string }
+    > = {};
+    for (const mode of ["solo", "team"] as const) {
+      const binding =
+        mode === options.mode
+          ? nextBinding
+          : existing.kind === "present"
+            ? existing.bindings[mode]
+            : undefined;
+      if (binding !== undefined) {
+        serializedBindings[mode] = {
+          projectId: binding.projectId,
+          ...(binding.name === null ? {} : { name: binding.name }),
+        };
+      }
+    }
     await writeCredentialFileAtomic(filePath, {
-      version: WORKSPACE_FILE_VERSION,
-      projectId,
+      version: PROJECT_POINTER_VERSION,
+      bindings: serializedBindings,
     });
   } catch (error) {
     if (!(error instanceof LocalConfigError)) {
@@ -645,11 +830,18 @@ export async function ensureProjectPointer(
       filePath,
     );
   }
-  const written = await readProjectPointer(root);
-  if (written !== projectId) {
-    return { outcome: "conflict", filePath, projectId: written ?? "" };
+  const state = await readProjectPointerState(root);
+  const written =
+    state.kind === "present" ? state.bindings[mode] ?? null : null;
+  if (written === null || written.projectId !== projectId) {
+    return {
+      outcome: "conflict",
+      filePath,
+      projectId: written?.projectId ?? "",
+      mode,
+    };
   }
-  return { outcome: "written", filePath, projectId };
+  return { outcome: "written", filePath, projectId, mode };
 }
 
 /**
@@ -700,53 +892,69 @@ export interface ResolvedProject {
 }
 
 /**
- * Resolves the PM project for one Session directory.
+ * Resolves the project bound for one deployment mode in a directory.
  *
- * Resolution order: the directory's own `.pm/project.json`, then the nearest
- * one above it. Neither the deprecated `workspaces.json` map nor any other
- * machine-wide path prefix participates. Profile `activeProjectId` is the
- * last resort and is applied by the caller that owns the profile (the shared
- * MCP host); this function only answers for the directory. A failure writes
- * nothing and never falls back to another project: a pointer that exists but
- * cannot be used stops the walk with `PROJECT_POINTER_INVALID`.
+ * The nearest `.pm/project.json` decides. If it has no binding for `mode`, the
+ * result is null (normal empty state); the walk never continues to a parent in
+ * the hope of finding one, and no profile field is consulted. A pointer that
+ * exists but cannot be used stops the walk with `PROJECT_POINTER_INVALID`.
+ */
+export async function resolveProjectForMode(
+  directory: string,
+  mode: ProjectDeploymentMode,
+): Promise<ResolvedProject | null> {
+  const start = resolve(directory);
+  let current = start;
+  for (;;) {
+    const read = await readProjectPointerState(current);
+    if (read.kind === "unusable") {
+      throw projectPointerInvalidError(read, current);
+    }
+    if (read.kind === "present") {
+      const binding = projectPointerBinding(read, mode);
+      if (binding === null) {
+        return null;
+      }
+      return {
+        projectId: binding.projectId,
+        source:
+          current === start ? "project-pointer" : "parent-project-pointer",
+        name: binding.name,
+        directory: current,
+      };
+    }
+    const parent = dirname(current);
+    if (parent === current) {
+      return null;
+    }
+    current = parent;
+  }
+}
+
+/**
+ * Resolves the PM project for one Session directory, requiring a binding.
  *
- * The second parameter is the deprecated binding list. It is accepted so old
- * call sites keep compiling, is deliberately ignored and defaults to empty.
+ * This retains the historical throwing contract. Hosts that must distinguish
+ * the normal unbound state use {@link resolveProjectForMode} and handle null.
+ * The deprecated binding-list parameter is accepted for compatibility only.
  */
 export async function resolveProjectForDirectory(
   directory: string,
   bindings: readonly WorkspaceBinding[] = [],
+  options: { readonly mode?: ProjectDeploymentMode } = {},
 ): Promise<ResolvedProject> {
   void bindings;
-  const start = resolve(directory);
-
-  const own = await readProjectPointerState(start);
-  if (own.kind === "unusable") {
-    throw projectPointerInvalidError(own, start);
+  const resolved = await resolveProjectForMode(
+    directory,
+    options.mode ?? "team",
+  );
+  if (resolved !== null) {
+    return resolved;
   }
-  if (own.kind === "present") {
-    return {
-      projectId: own.projectId,
-      source: "project-pointer",
-      name: null,
-      directory: start,
-    };
-  }
-
-  const upward = await findProjectPointer(start);
-  if (upward !== null) {
-    return {
-      projectId: upward.projectId,
-      source: "parent-project-pointer",
-      name: null,
-      directory: upward.directory,
-    };
-  }
-
   throw new WorkspaceError(
     "PROJECT_NOT_RESOLVED",
     WORKSPACE_ERROR_MESSAGES.PROJECT_NOT_RESOLVED,
-    start,
+    resolve(directory),
   );
 }
 

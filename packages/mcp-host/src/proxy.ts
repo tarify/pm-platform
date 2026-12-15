@@ -33,7 +33,7 @@ import {
   deprecatedWorkspaceFileError,
   deprecatedWorkspaceFileMessage,
   findDeprecatedWorkspaceFile,
-  resolveProjectForDirectory,
+  resolveProjectForMode,
   WorkspaceError,
   type DeprecatedWorkspaceFile,
 } from "@pm-platform/local-workspaces";
@@ -77,6 +77,7 @@ export interface AgentCredentialStatus {
   readonly connectionMode: "agent-credential";
   readonly serverUrl: string;
   readonly tokenId: string;
+  readonly deploymentMode: "solo" | "team";
   readonly project: CredentialProject | null;
   readonly workspace: Record<string, unknown>;
   /**
@@ -93,6 +94,7 @@ export interface UserCredentialStatus {
   readonly serverUrl: string;
   readonly credentialId: string;
   readonly agentId: string;
+  readonly deploymentMode: "solo" | "team";
   readonly project: CredentialProject | null;
   readonly workspace: Record<string, unknown>;
   /** See {@link AgentCredentialStatus.deprecatedWorkspaceFile}. */
@@ -155,6 +157,7 @@ export async function checkAgentStatus(
       serverUrl: connection.serverUrl,
       credentialId: connection.credentialId,
       agentId: connection.agentId,
+      deploymentMode: session.deploymentMode,
       project: session.project,
       workspace,
       deprecatedWorkspaceFile: await deprecatedWorkspaceNotice(
@@ -168,6 +171,7 @@ export async function checkAgentStatus(
     connectionMode: "agent-credential",
     serverUrl: connection.serverUrl,
     tokenId: connection.tokenId,
+    deploymentMode: session.deploymentMode,
     project: session.project,
     workspace,
     deprecatedWorkspaceFile: await deprecatedWorkspaceNotice(
@@ -189,12 +193,13 @@ export async function checkAgentStatus(
  */
 async function resolveProjectFromDirectory(
   directory: string,
+  mode: HostSession["deploymentMode"],
   env: NodeJS.ProcessEnv,
   homeDir: string | undefined,
 ): Promise<string> {
+  let resolved: { readonly projectId: string } | null = null;
   try {
-    const resolved = await resolveProjectForDirectory(directory);
-    return resolved.projectId;
+    resolved = await resolveProjectForMode(directory, mode);
   } catch (error) {
     if (!(error instanceof WorkspaceError)) {
       throw error;
@@ -211,13 +216,16 @@ async function resolveProjectFromDirectory(
     if (error.reason === "WORKSPACE_FILE_INVALID") {
       throw projectBindingError("WORKSPACE_FILE_INVALID");
     }
-    const deprecated = await findDeprecatedWorkspaceFile(env, homeDir);
-    if (deprecated !== null) {
-      // Keep the raw reason so the deprecation error survives the mapping.
-      throw deprecatedWorkspaceFileError(deprecated, directory);
-    }
-    throw projectBindingError("PROJECT_NOT_RESOLVED");
   }
+  if (resolved !== null) {
+    return resolved.projectId;
+  }
+  const deprecated = await findDeprecatedWorkspaceFile(env, homeDir);
+  if (deprecated !== null) {
+    // Keep the raw reason so the deprecation error survives the mapping.
+    throw deprecatedWorkspaceFileError(deprecated, directory);
+  }
+  throw projectBindingError("PROJECT_NOT_BOUND");
 }
 
 /**
@@ -243,16 +251,18 @@ async function deprecatedWorkspaceNotice(
     path: found.path,
     bindings: found.bindings,
     message: deprecatedWorkspaceFileMessage(found.path),
-    replacement: ".pm/project.json via \"pm project init <projectId>\"",
+    replacement:
+      ".pm/project.json via \"pm project init <projectId> --mode <solo|team>\"",
   };
 }
 
 /**
  * Determines the project of one call.
  *
- * Order: an explicit projectId, the caller's working directory resolved
- * locally, then the profile's active project binding. A tool that declares no
- * project context resolves to null.
+ * Order: an explicit projectId, then the caller's working directory resolved
+ * locally for the current deployment mode. There is no fallback to the first
+ * accessible project or to the profile's activeProjectId: an unbound mode
+ * raises an explicit empty-state error before any call is forwarded.
  */
 async function resolveCallProjectId(
   call: HostToolCall,
@@ -267,11 +277,13 @@ async function resolveCallProjectId(
     const resolve =
       options.resolveProjectId ??
       ((directory: string) =>
-        resolveProjectFromDirectory(directory, env, options.homeDir));
+        resolveProjectFromDirectory(
+          directory,
+          session.deploymentMode,
+          env,
+          options.homeDir,
+        ));
     return await resolve(call.sourceDirectory);
-  }
-  if (session.project !== null) {
-    return session.project.id;
   }
   throw projectBindingError("PROJECT_BINDING_REQUIRED");
 }
@@ -361,6 +373,7 @@ function createProxyState(
             protocolVersion,
             session.connection.mode,
             session.project,
+            session.deploymentMode,
           ),
         );
       }

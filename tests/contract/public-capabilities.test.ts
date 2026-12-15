@@ -23,9 +23,8 @@ describe("public host development capabilities", () => {
     expect(pluginSettings.renameRosterAgent).toBeTypeOf("function");
     expect(pluginSettings.removeRosterAgent).toBeTypeOf("function");
     expect(pluginSettings.activateRosterAgent).toBeTypeOf("function");
-    expect(pluginSettings.addProjectBinding).toBeTypeOf("function");
-    expect(pluginSettings.useProjectBinding).toBeTypeOf("function");
-    expect(pluginSettings.removeProjectBinding).toBeTypeOf("function");
+    expect(pluginSettings.selectConnection).toBeTypeOf("function");
+    expect(pluginSettings.listConnections).toBeTypeOf("function");
   });
 
   it("exports Solo and managed local service lifecycles", () => {

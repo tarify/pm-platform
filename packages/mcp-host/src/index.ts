@@ -59,6 +59,7 @@ export {
   MAX_PROJECT_NAME_LENGTH,
   activeProfile,
   activeProject,
+  deploymentModeForProfile,
   isValidAgentId,
   isValidProfileId,
   isValidProjectId,

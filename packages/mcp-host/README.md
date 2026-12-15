@@ -45,7 +45,7 @@ import { PM_MCP_TOOLS } from "@pm-platform/mcp-host";
 
 包根还导出：
 
-- `readHostConnection()`、`readHostSession()`：读取当前环境或本机文件中的连接。
+- `readHostConnection()`、`readHostSession()`：读取当前环境或本机文件中的连接；会话包含当前 `deploymentMode`，`project` 恒为 null，项目上下文按调用解析。
 - `readCredentialFile()`、`writeCredentialFileAtomic()`、`serializeCredentialStore()`：凭据文件底层操作。
 - `activeProfile()`、`activeProject()`：读取活动 profile 与项目。
 - `parseCredential()`、`parseServerUrlValue()`：格式校验。
@@ -60,10 +60,12 @@ import { PM_MCP_TOOLS } from "@pm-platform/mcp-host";
 - 自动化：`PM_SERVER_URL` + `PM_AGENT_BEARER`。
 - 旧名 `PM_USER_TOKEN`、`PM_AGENT_TOKEN` 兼容。
 - 默认凭据文件：`%USERPROFILE%\.pm-platform\credentials.json`；`PM_CONNECTION_FILE` 可覆盖。
-- 项目顺序：显式 `projectId` → `sourceDirectory` 的 `.pm/project.json` → profile `activeProjectId`。
+- 当前模式来自生效 profile 的 `deploymentMode`（旧文件按 id `solo` 区分，其余 team）；环境变量凭据默认 team，可由 `PM_DEPLOYMENT_MODE` 指定。切换模式与匹配连接使用 `selectConnection()`，不是工具参数。
+- 项目顺序：显式 `projectId` → 当前模式读取 `sourceDirectory` 及其父目录最近指针对应 `bindings.<mode>`。没有该模式绑定返回 `PROJECT_NOT_BOUND`（正常空状态）；不使用 profile 的 `activeProjectId`，不借用另一种模式。
+- `.pm/project.json` v2 按 `bindings.solo` / `bindings.team` 保存；v1 兼容读取，显式写入升级为 v2。指针损坏返回 `PROJECT_POINTER_INVALID`。
 - 凭据文件非法、指针损坏或凭据被拒绝时失败关闭。
 
-`initialize` 只报告连接模式，不返回项目、actor 或凭据。`tools/call` 重新读取本机配置并由服务端重新鉴权。
+`initialize` 报告连接模式、部署模式和非秘密能力信息，不返回项目、actor 或凭据。`tools/call` 重新读取本机配置并由服务端重新鉴权。
 
 ## 错误
 

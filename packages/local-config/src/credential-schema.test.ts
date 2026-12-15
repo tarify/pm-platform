@@ -4,6 +4,7 @@ import {
   LocalConfigError,
   activeProfile,
   activeProject,
+  deploymentModeForProfile,
   parseCredential,
   parseServerUrlValue,
   readCredentialFile,
@@ -155,5 +156,33 @@ describe("resolveCredentialFilePath", () => {
     expect(
       resolveCredentialFilePath({ PM_CONNECTION_FILE: "C:/pm/creds.json" }, "C:/home").path,
     ).toBe("C:/pm/creds.json");
+  });
+});
+
+describe("deploymentModeForProfile", () => {
+  it("keeps explicit modes and reads legacy files by their reserved profile id", () => {
+    expect(deploymentModeForProfile({ id: "profile-a", deploymentMode: "solo" })).toBe("solo");
+    expect(deploymentModeForProfile({ id: "solo", deploymentMode: "team" })).toBe("team");
+    expect(deploymentModeForProfile({ id: "profile-a" })).toBe("team");
+    expect(deploymentModeForProfile({ id: "solo" })).toBe("solo");
+  });
+
+  it("reads a valid deploymentMode from the credential file", () => {
+    const read = readCredentialFile("x.json", {
+      readFile: () => v2({ deploymentMode: "solo" }),
+    });
+    expect(read.kind).toBe("ready");
+    if (read.kind !== "ready") {
+      return;
+    }
+    expect(read.store.profiles[0]?.deploymentMode).toBe("solo");
+    expect(deploymentModeForProfile(read.store.profiles[0]!)).toBe("solo");
+  });
+
+  it("rejects a deploymentMode that is neither solo nor team", () => {
+    const read = readCredentialFile("x.json", {
+      readFile: () => v2({ deploymentMode: "other" }),
+    });
+    expect(read.kind).toBe("invalid");
   });
 });

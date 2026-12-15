@@ -174,7 +174,7 @@ export function ConnectFlow({
             </span>
             <span className="cx-conn-panel__topline-hint">
               {model.connected
-                ? "已连接，选择一个项目进入"
+                ? "已连接 · 未选择项目"
                 : solo
                   ? "单机模式，无需账号"
                   : serviceReady

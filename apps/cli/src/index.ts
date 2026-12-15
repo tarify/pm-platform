@@ -33,14 +33,6 @@ import {
   type McpConfigDeps,
 } from "./mcp-config.js";
 import {
-  PROJECT_ACTIONS,
-  ProjectProfileMissingError,
-  formatProjectDocument,
-  runProjectAction,
-  type ProjectAction,
-  type ProjectDeps,
-} from "./project.js";
-import {
   ProjectPointerError,
   clearProjectPointer,
   initProjectPointer,
@@ -97,19 +89,6 @@ export type {
   McpConfigErrorReason,
   McpConfigResult,
 } from "./mcp-config.js";
-export {
-  PROJECT_ACTIONS,
-  ProjectProfileMissingError,
-  formatProjectDocument,
-  readProjectDocument,
-  runProjectAction,
-} from "./project.js";
-export type {
-  ProjectAction,
-  ProjectBindingView,
-  ProjectDeps,
-  ProjectDocument,
-} from "./project.js";
 export {
   AGENT_AUTHORIZATION_CLIENT_ID,
   LOGIN_REDIRECT_PATTERN,
@@ -259,7 +238,6 @@ export interface ExecuteDeps {
   readonly solo?: SoloDeps;
   readonly mcp?: McpDeps;
   readonly service?: ServiceDeps;
-  readonly project?: ProjectDeps;
   readonly auth?: LoginDeps;
   readonly connection?: ConnectionDeps;
   readonly mcpConfig?: McpConfigDeps;
@@ -357,7 +335,7 @@ export async function execute(
   }
 
   if (command === "project") {
-    return executeProject(args, deps);
+    return executeProject(args);
   }
 
   if (command === "auth") {
@@ -397,70 +375,29 @@ export async function execute(
 }
 
 /**
- * `pm project list|use|add|remove [args] [--json]`
- * `pm project init <projectId> [--name <name>] [--dir <path>] [--force] [--json]`
- * `pm project clear [--dir <path>] [--json]`
- * `pm project resolve [--dir <path>] [--json]`
+ * `pm project init <projectId> [--mode <solo|team>] [--name <name>] [--dir <path>] [--force] [--json]`
+ * `pm project clear [--mode <solo|team>] [--dir <path>] [--json]`
+ * `pm project resolve [--mode <solo|team>] [--dir <path>] [--json]`
  */
 async function executeProject(
   args: readonly string[],
-  deps: ExecuteDeps,
 ): Promise<CliOutput> {
   const { json, rest } = splitTrailingJson(args);
   const action = rest[1];
   if (action === "init" || action === "clear" || action === "resolve") {
     return executeProjectPointer(action, rest.slice(2), json);
   }
-  const positionals = rest.slice(2);
-  const expected =
-    action === "list"
-      ? 0
-      : action === "add"
-        ? 2
-        : action === "use" || action === "remove"
-          ? 1
-          : -1;
-  if (
-    action === undefined ||
-    !(PROJECT_ACTIONS as readonly string[]).includes(action) ||
-    positionals.length !== expected
-  ) {
-    return fail(
-      "用法：pm project list | pm project use <projectId> | pm project add <projectId> <name> | pm project remove <projectId> [--json]",
-      CLI_EXIT.usage,
-      false,
-    );
-  }
-  // A secret passed as a positional argument is never a project id or a name.
-  if (positionals.some((value) => /uat-|agt-|Bearer /iu.test(value))) {
-    return fail(
-      "项目参数不得包含凭据；凭据只从本机凭据文件读取。",
-      CLI_EXIT.usage,
-      false,
-    );
-  }
-  const typedAction = action as ProjectAction;
-  try {
-    const document = await runProjectAction(typedAction, positionals, deps.project);
-    return ok(
-      json ? document : formatProjectDocument(typedAction, document),
-      false,
-    );
-  } catch (error) {
-    if (error instanceof ProjectProfileMissingError) {
-      return fail(safeError(error), CLI_EXIT.config, json);
-    }
-    return fail(
-      safeError(error),
-      isConfigurationError(error) ? CLI_EXIT.config : CLI_EXIT.internal,
-      json,
-    );
-  }
+  return fail(
+    "用法：pm project init <projectId> [--mode <solo|team>] [--name <name>] [--dir <path>] [--force] [--json] | pm project clear [--mode <solo|team>] [--dir <path>] [--json] | pm project resolve [--mode <solo|team>] [--dir <path>] [--json]",
+    CLI_EXIT.usage,
+    json,
+  );
 }
 
 /** The non-secret document `pm project init|clear|resolve --json` prints. */
 interface ProjectPointerDto {
   readonly action: "init" | "clear" | "resolve";
+  readonly mode: "solo" | "team" | null;
   readonly root: string;
   readonly path: string;
   readonly projectId: string | null;
@@ -474,6 +411,7 @@ interface ProjectPointerOptions {
   readonly projectId: string | null;
   readonly name: string | null;
   readonly directory: string | null;
+  readonly mode: "solo" | "team" | null;
   readonly force: boolean;
 }
 
@@ -489,6 +427,7 @@ function parsePointerOptions(
 ): ProjectPointerOptions | string {
   let name: string | null = null;
   let directory: string | null = null;
+  let mode: "solo" | "team" | null = null;
   let force = false;
   let positional: string | null = null;
   for (let index = 0; index < tokens.length; index += 1) {
@@ -500,7 +439,7 @@ function parsePointerOptions(
       force = true;
       continue;
     }
-    if (token === "--name" || token === "--dir") {
+    if (token === "--name" || token === "--dir" || token === "--mode") {
       const value = tokens[index + 1];
       if (value === undefined || value.startsWith("--")) {
         return "missing-value";
@@ -510,11 +449,19 @@ function parsePointerOptions(
           return "duplicate";
         }
         name = value;
-      } else {
+      } else if (token === "--dir") {
         if (directory !== null) {
           return "duplicate";
         }
         directory = value;
+      } else {
+        if (mode !== null) {
+          return "duplicate";
+        }
+        if (value !== "solo" && value !== "team") {
+          return "invalid-mode";
+        }
+        mode = value;
       }
       index += 1;
       continue;
@@ -530,13 +477,13 @@ function parsePointerOptions(
   if (action === "init" && positional === null) {
     return "missing-value";
   }
-  return { projectId: positional, name, directory, force };
+  return { projectId: positional, name, directory, mode, force };
 }
 
 const PROJECT_INIT_USAGE =
-  "用法：pm project init <projectId> [--name <name>] [--dir <path>] [--force] [--json]";
-const PROJECT_CLEAR_USAGE = "用法：pm project clear [--dir <path>] [--json]";
-const PROJECT_RESOLVE_USAGE = "用法：pm project resolve [--dir <path>] [--json]";
+  "用法：pm project init <projectId> [--mode <solo|team>] [--name <name>] [--dir <path>] [--force] [--json]";
+const PROJECT_CLEAR_USAGE = "用法：pm project clear [--mode <solo|team>] [--dir <path>] [--json]";
+const PROJECT_RESOLVE_USAGE = "用法：pm project resolve [--mode <solo|team>] [--dir <path>] [--json]";
 
 /** `pm project init|clear|resolve`: the `.pm/project.json` pointer commands. */
 async function executeProjectPointer(
@@ -562,6 +509,10 @@ async function executeProjectPointer(
     return fail(
       parsed === "unknown"
         ? `${usage}（不支持该参数）`
+        : parsed === "invalid-mode"
+          ? `${usage}（--mode 只能是 solo 或 team）`
+          : parsed === "missing-mode"
+            ? `${usage}（必须指定 --mode solo 或 --mode team）`
         : parsed === "duplicate"
           ? `${usage}（参数重复）`
           : `${usage}（缺少参数值）`,
@@ -570,12 +521,14 @@ async function executeProjectPointer(
     );
   }
   const directory = parsed.directory ?? process.cwd();
+  const mode = parsed.mode ?? "team";
   try {
     if (action === "clear") {
-      const result = await clearProjectPointer(directory);
+      const result = await clearProjectPointer(directory, parsed.mode ?? undefined);
       return ok(
         {
           action,
+          mode: parsed.mode,
           root: result.root,
           path: result.path,
           projectId: null,
@@ -588,15 +541,18 @@ async function executeProjectPointer(
       );
     }
     if (action === "resolve") {
-      const resolved = await resolveProjectForDirectory(directory);
+      const resolved = await resolveProjectForDirectory(directory, mode);
       const own = readProjectPointer(resolved.root);
+      const ownBinding =
+        own.kind === "ready" ? (own.document.bindings[mode] ?? null) : null;
       return ok(
         {
           action,
+          mode,
           root: resolved.root,
           path: projectPointerPath(resolved.root),
           projectId: resolved.own,
-          name: own.kind === "ready" ? (own.document.name ?? null) : null,
+          name: ownBinding?.name ?? null,
           changed: false,
           resolved: resolved.nearest?.projectId ?? null,
           resolvedFrom: resolved.nearest?.directory ?? null,
@@ -607,16 +563,18 @@ async function executeProjectPointer(
     const result: InitProjectPointerResult = await initProjectPointer({
       directory,
       projectId: parsed.projectId ?? "",
+      mode,
       name: parsed.name,
       force: parsed.force,
     });
     return ok(
       {
         action,
+        mode,
         root: result.root,
         path: result.path,
-        projectId: result.document.projectId,
-        name: result.document.name ?? null,
+        projectId: result.document.bindings[mode]?.projectId ?? null,
+        name: result.document.bindings[mode]?.name ?? null,
         changed: !result.unchanged,
         resolved: result.replaced,
         resolvedFrom: null,
@@ -732,9 +690,9 @@ async function executeAuth(
 }
 
 const CONNECTION_USAGE =
-  "用法：pm connection add --url <url> [--label <text>] | pm connection list | pm connection test [--name <id>] | pm connection remove --name <id> [--json]";
+  "用法：pm connection add --url <url> [--label <text>] | pm connection list | pm connection test [--name <id>] | pm connection use --name <id> [--mode <solo|team>] | pm connection remove --name <id> [--json]";
 
-/** `pm connection add|list|test|remove` */
+/** `pm connection add|list|test|use|remove` */
 async function executeConnection(
   args: readonly string[],
   deps: ExecuteDeps,
@@ -758,10 +716,15 @@ async function executeConnection(
     add: ["--url", "--label"],
     list: [],
     test: ["--name"],
+    use: ["--name", "--mode"],
     remove: ["--name"],
   };
-  const input: { serverUrl: string | null; label: string | null; name: string | null } =
-    { serverUrl: null, label: null, name: null };
+  const input: {
+    serverUrl: string | null;
+    label: string | null;
+    name: string | null;
+    deploymentMode: "solo" | "team" | null;
+  } = { serverUrl: null, label: null, name: null, deploymentMode: null };
   const tokens = rest.slice(2);
   for (let index = 0; index < tokens.length; index += 2) {
     const flag = tokens[index] ?? "";
@@ -779,17 +742,25 @@ async function executeConnection(
         return fail(CONNECTION_USAGE, CLI_EXIT.usage, json);
       }
       input.label = value;
-    } else {
+    } else if (flag === "--name") {
       if (input.name !== null) {
         return fail(CONNECTION_USAGE, CLI_EXIT.usage, json);
       }
       input.name = value;
+    } else {
+      if (input.deploymentMode !== null || (value !== "solo" && value !== "team")) {
+        return fail(CONNECTION_USAGE, CLI_EXIT.usage, json);
+      }
+      input.deploymentMode = value;
     }
   }
   if (action === "add" && input.serverUrl === null) {
     return fail(CONNECTION_USAGE, CLI_EXIT.usage, json);
   }
   if (action === "remove" && input.name === null) {
+    return fail(CONNECTION_USAGE, CLI_EXIT.usage, json);
+  }
+  if (action === "use" && input.name === null) {
     return fail(CONNECTION_USAGE, CLI_EXIT.usage, json);
   }
   if (input.serverUrl !== null && /uat-|agt-|Bearer /iu.test(input.serverUrl)) {
@@ -823,10 +794,10 @@ const SOLO_USAGE =
 /**
  * `pm solo start [--dir <path>] | status | stop | open [--json]`
  *
- * `start` writes or reuses `<dir>/.pm/project.json` (project resolution): the solo
- * project lives in the repository pointer, never in the retired machine-wide
- * `workspaces.json` map. A pointer that already names another project is
- * reported as a conflict and left untouched.
+ * `start` only initializes or reuses the owner, Solo credentials and the
+ * server. It never creates a project, selects one, or writes a project
+ * pointer; the user binds a chosen project explicitly with
+ * `pm project init <projectId> --mode solo`.
  */
 async function executeSolo(
   args: readonly string[],

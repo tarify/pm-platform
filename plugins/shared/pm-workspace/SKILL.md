@@ -11,7 +11,7 @@ description: 在当前工作区读取、创建或推进 PM Platform 的 Brief、
 
 1. 先调用 `pm_get_project` 或 `pm_list_entities` 取得当前项目上下文；`initialize` 返回的 `_meta.pm-platform` 是连接方式的唯一来源。
 2. 连接由宿主通过 `pm mcp` 启动共享 stdio 运行时建立，凭据来自本机凭据文件或宿主环境：交互式会话使用 `PM_SERVER_URL` + 用户凭据 `uat-`（`PM_USER_BEARER`，旧名 `PM_USER_TOKEN`），并由本地 agent 声明文件（`PM_AGENT_CONFIG_FILE` 指向的 JSON，`{"agentId":"..."}`，热读）或 `PM_AGENT_ID` 声明 agent；无人值守自动化使用 `PM_SERVER_URL` + `PM_AGENT_BEARER`（`agt-`，旧名 `PM_AGENT_TOKEN`）。两者同时存在时用户凭据优先。凭据由 `pm auth login --server <url> [--project <projectId>]` 经浏览器授权写入本机凭据文件（默认 `%USERPROFILE%\.pm-platform\credentials.json`，`PM_CONNECTION_FILE` 可覆盖）。不要读取或输出任何凭据内容。
-3. **项目上下文**：共享 stdio 默认按「显式 `projectId` → `sourceDirectory` 的 `.pm/project.json` → 本机 profile 的 `activeProjectId`」解析项目。需要按目录解析时，把当前工作目录作为 `sourceDirectory` 传给声明 `projectId` 的 `pm_*` 调用；宿主在该目录及其各级上级查找 `.pm/project.json`（`{version, projectId, name?}`，由 `pm project init <projectId>` 写入），目录在转发前被移除、不外传给 PM。也可以显式传 `projectId`，或用 `pm project list/use/add/remove` 管理 profile 内的项目绑定。全局 `workspaces.json` 已弃用，不再参与解析。目录无法解析时返回 `PROJECT_NOT_RESOLVED`，存在已弃用的全局映射时返回 `WORKSPACE_FILE_DEPRECATED`，三者都缺失时返回 `PROJECT_BINDING_REQUIRED`：停下询问用户，不要按目录名或 git remote 猜测，也不要换用别的项目。`pm_bootstrap_project` 不注入。
+3. **项目上下文**：共享 stdio 按「显式 `projectId` → `sourceDirectory` 的最近 `.pm/project.json` 中当前模式的绑定」解析项目，当前模式由宿主从本机凭据路由读取。需要按目录解析时，把当前工作目录作为 `sourceDirectory` 传给声明 `projectId` 的 `pm_*` 调用；宿主在该目录及各级上级查找 `.pm/project.json`（v2：`{version:2,bindings:{solo?:{projectId,name?},team?:{projectId,name?}}}`，不同模式各自绑定），目录在转发前被移除、不外传给 PM。也可以显式传 `projectId`。模式不是工具参数：不要传、不要猜，也不要自己切换模式、连接、凭据或服务；需要换项目或模式时停下请用户在 Console 或 `pm project init <projectId> --mode <solo|team>` / `pm connection use` 中操作。全局 `workspaces.json` 已弃用，不再参与解析；profile 的旧项目列表也不参与解析。当前模式无绑定返回 `PROJECT_NOT_BOUND`，这是正常的未选择项目状态：停下询问用户要选哪个项目，不按目录名或 git remote 猜测，不换用另一模式的绑定或别的项目；指针损坏返回 `PROJECT_POINTER_INVALID`；既无显式 projectId 也无 sourceDirectory 返回 `PROJECT_BINDING_REQUIRED`；存在已弃用的全局映射时返回 `WORKSPACE_FILE_DEPRECATED`。`pm_bootstrap_project` 不注入项目。
 4. 首次进入项目时向用户给出一句话摘要：项目名称、当前 revision、里程碑和进行中的工作项数量。摘要只来自 PM 返回值，不来自本地文档。
 5. 需要完整管理界面时打开控制台深链；宿主内没有第二份可写数据。凭据签发、轮换与撤销由用户在控制台完成。
 
@@ -22,7 +22,9 @@ description: 在当前工作区读取、创建或推进 PM Platform 的 Brief、
 - `AGENT_CONNECTION_INVALID`：连接配置缺失或形态非法。请用户核对 `PM_SERVER_URL` 与凭据形态（用户凭据需 `uat-` 凭据 + 声明的 agentId，自动化需 `agt-` 凭据）；地址只含协议与主机端口。使用本地凭据文件时检查 `PM_CONNECTION_FILE`（或默认路径）是否为合法 JSON 且 `activeProfileId` 存在。
 - `AGENT_CREDENTIAL_REJECTED`：凭据被服务端拒绝（已撤销、过期；用户凭据模式下还可能是声明的 agent 不存在、不属于当前用户或已冻结）。请用户在控制台「设置 → Agent 接入」轮换或重新签发凭据；不要改用其他凭据重试。
 - `PM_SERVICE_UNAVAILABLE`：PM 服务不可达。请用户确认服务已启动且 `PM_SERVER_URL` 正确，然后重试。
-- `WORKSPACE_FILE_DEPRECATED`：本机仍有已弃用的全局仓库映射，它不再解析项目；请用户执行 `pm project init <projectId>` 并删除旧文件。
+- `PROJECT_NOT_BOUND`：当前模式在这个目录没有项目绑定。这是正常空状态，不是凭据、服务或权限错误；请用户在 Console 选择/创建项目，并由用户执行 `pm project init <projectId> --mode <solo|team>` 绑定，或用 `pm project clear --mode` 清除。不要自行写入绑定、切换到另一模式或继续调用。
+- `PROJECT_POINTER_INVALID`：最近的 `.pm/project.json` 损坏或不可读；请用户修复或删除该指针后重新绑定，不要跳过它使用父目录或另一项目。
+- `WORKSPACE_FILE_DEPRECATED`：本机仍有已弃用的全局仓库映射，它不再解析项目；请用户执行 `pm project init <projectId> --mode <solo|team>` 并删除旧文件。
 
 工具业务错误（例如 `AUTHORIZATION_DENIED`）原样返回在 `result` 中，不是连接错误，不得改写为成功，也不得换用其他项目重试。
 

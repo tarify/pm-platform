@@ -546,20 +546,43 @@ function listenerTimeoutOf(deps: LoginDeps): number {
 }
 
 /**
- * True when this login writes the team store rather than a solo credential
- * file.
+ * Reads the deployment mode of the server this login is talking to.
  *
- * A solo profile keeps its credential in its own file and
- * that file's `activeProfileId` belongs to the solo profile, so a login
- * against it must not move the team store's active profile. Two signals decide
- * it: the target file *is* `PM_SOLO_CREDENTIAL_FILE`, or the server is a solo
- * host and the store still names the solo profile.
+ * The anonymous health endpoint is the authoritative signal: Solo reports
+ * `profile: "solo"` and the team server reports its product metadata without
+ * that field. A server that does not expose it (older build, test stand-in)
+ * falls back to local clues: the target credential file is the Solo file, or
+ * the store already has the reserved `solo` profile active on a loopback
+ * origin. Every other login is a team login, which is also the historical
+ * default for a fresh store.
  */
-function isTeamStoreLogin(
+async function detectDeploymentMode(
   env: NodeJS.ProcessEnv,
   serverUrl: string,
   connections: readonly { readonly profileId: string; readonly active: boolean }[],
-): boolean {
+  deps: LoginDeps,
+): Promise<"solo" | "team"> {
+  try {
+    const response = await (deps.fetchImpl ?? fetch)(
+      `${serverUrl}/healthz`,
+      { method: "GET", signal: AbortSignal.timeout(1500) },
+    );
+    if (response.ok) {
+      const body: unknown = await response.json();
+      if (typeof body === "object" && body !== null && !Array.isArray(body)) {
+        const profile = (body as Record<string, unknown>)["profile"];
+        if (profile === "solo") {
+          return "solo";
+        }
+        if (profile === "team" || profile === undefined) {
+          return "team";
+        }
+      }
+    }
+  } catch {
+    // Fall through to the local clues below; the credential was already
+    // issued, so an unavailable health endpoint must not discard it.
+  }
   const soloFile = env["PM_SOLO_CREDENTIAL_FILE"];
   const connectionFile = env["PM_CONNECTION_FILE"];
   if (
@@ -568,14 +591,17 @@ function isTeamStoreLogin(
     typeof connectionFile === "string" &&
     resolve(soloFile.trim()) === resolve(connectionFile)
   ) {
-    return false;
+    return "solo";
   }
-  if (!isSoloHost(serverUrl)) {
-    return true;
+  if (
+    isSoloHost(serverUrl) &&
+    connections.some(
+      (connection) => connection.profileId === "solo" && connection.active,
+    )
+  ) {
+    return "solo";
   }
-  return !connections.some(
-    (connection) => connection.profileId === "solo" && connection.active,
-  );
+  return "team";
 }
 
 /** True when the credential store has no profile to keep active. */
@@ -721,10 +747,18 @@ export async function runAuthLogin(
       connection.serverUrl.toLowerCase() === origin.serverUrl.toLowerCase() &&
       connection.agentId === token.agentId,
   );
-  // The team store's active profile moves only for a team login, and only
-  // when nothing was chosen yet or this connection already was the active one.
+  // The stored deploymentMode is the local route used by every host after
+  // this login. The active profile moves only for a team login, and only when
+  // nothing was chosen yet or this connection already was the active one:
+  // logging in to a Solo server must not hijack the team store's active route.
+  const deploymentMode = await detectDeploymentMode(
+    env,
+    origin.serverUrl,
+    connections,
+    deps,
+  );
   const makeActive =
-    isTeamStoreLogin(env, origin.serverUrl, connections) &&
+    deploymentMode === "team" &&
     (target?.active ?? storeIsEmpty(env));
   const label = options.label ?? token.label ?? `pm-cli@${hostnameOf(env)}`;
 
@@ -743,6 +777,7 @@ export async function runAuthLogin(
     projectId,
     projectName: null,
     makeActive,
+    deploymentMode,
   });
 
   return {

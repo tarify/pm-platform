@@ -226,8 +226,9 @@ try {
   );
   assert(!/uat-|agt-|Bearer/iu.test(JSON.stringify(mergedConfig)), "merged config leaked a credential");
 
-  // 9. pm project manages the same binding file the shared runtime reads, and
-  // never accepts a credential as an argument.
+  // 9. pm project writes the mode-specific repository pointer the shared
+  // runtime reads, leaves the credential profile alone, and never accepts a
+  // credential as an argument.
   const credentialsFile = join(root, "credentials.json");
   await writeFile(
     credentialsFile,
@@ -248,27 +249,46 @@ try {
     "utf8",
   );
   const projectEnv = { ...process.env, PM_CONNECTION_FILE: credentialsFile };
-  const added = await run(
-    ["project", "add", "prj_e2e", "E2E 项目", "--json"],
-    "",
-    projectEnv,
+  const credentialBefore = await readFile(credentialsFile, "utf8");
+  const projectDir = join(root, "repository");
+  await mkdir(projectDir, { recursive: true });
+  const initialized = await run([
+    "project",
+    "init",
+    "prj_e2e",
+    "--mode",
+    "solo",
+    "--name",
+    "E2E 项目",
+    "--dir",
+    projectDir,
+    "--json",
+  ]);
+  assert(initialized.code === 0, `project init exit was ${initialized.code}: ${initialized.stderr}`);
+  assert(!/uat-|agt-|Bearer/iu.test(initialized.stdout), "project init leaked a credential");
+  const pointer = JSON.parse(
+    await readFile(join(projectDir, ".pm", "project.json"), "utf8"),
   );
-  assert(added.code === 0, `project add exit was ${added.code}`);
-  const document = JSON.parse(added.stdout);
-  assert(document.activeProjectId === "prj_e2e", "project add did not activate the binding");
-  assert(!/uat-|agt-|Bearer/iu.test(added.stdout), "project add leaked a credential");
-  const stored = JSON.parse(await readFile(credentialsFile, "utf8"));
   assert(
-    stored.profiles[0].activeProjectId === "prj_e2e",
-    "project add did not persist activeProjectId in the shared schema",
+    pointer.version === 2 &&
+      pointer.bindings?.solo?.projectId === "prj_e2e" &&
+      pointer.bindings?.solo?.name === "E2E 项目" &&
+      !("team" in (pointer.bindings ?? {})),
+    "project init did not write the solo v2 binding",
+  );
+  assert(
+    (await readFile(credentialsFile, "utf8")) === credentialBefore,
+    "project init must not change the credential profile's routing or legacy project list",
   );
   const rejected = await run(
-    ["project", "use", `uat-e2e_${"a".repeat(40)}`],
+    ["project", "init", `uat-e2e_${"a".repeat(40)}`, "--dir", projectDir],
     "",
     projectEnv,
   );
   assert(rejected.code === 2, `project secret argv exit was ${rejected.code}`);
   assert(!rejected.stderr.includes("a".repeat(40)), "project command echoed a credential");
+  const retired = await run(["project", "add", "prj_e2e", "E2E 项目", "--json"], "", projectEnv);
+  assert(retired.code === 2, `retired project add exit was ${retired.code}`);
 } finally {
   await rm(root, { recursive: true, force: true });
 }
@@ -447,31 +467,44 @@ try {
   });
   assert(git === true, "git init failed; the pointer scenarios need a work tree");
 
-  const initialized = await run(["project", "init", "prj_e2e", "--name", "E2E 项目", "--dir", nested, "--json"]);
+  const initialized = await run(["project", "init", "prj_e2e", "--mode", "team", "--name", "E2E 项目", "--dir", nested, "--json"]);
   assert(initialized.code === 0, `project init exit was ${initialized.code}: ${initialized.stderr}`);
   const pointerPath = join(repository, ".pm", "project.json");
   const pointerText = await readFile(pointerPath, "utf8");
   const pointer = JSON.parse(pointerText);
-  assert(pointer.version === 1, "pointer version is not 1");
-  assert(pointer.projectId === "prj_e2e", "pointer projectId is wrong");
-  assert(pointer.name === "E2E 项目", "pointer name is wrong");
+  assert(pointer.version === 2, "pointer version is not 2");
+  assert(pointer.bindings?.team?.projectId === "prj_e2e", "pointer team projectId is wrong");
+  assert(pointer.bindings?.team?.name === "E2E 项目", "pointer team name is wrong");
   assert(!("agentId" in pointer), "pointer carries an agentId");
 
-  const conflict = await run(["project", "init", "prj_other", "--dir", repository, "--json"]);
+  const conflict = await run(["project", "init", "prj_other", "--mode", "team", "--dir", repository, "--json"]);
   assert(conflict.code === 3, `pointer conflict exit was ${conflict.code}`);
   assert(
-    JSON.parse(await readFile(pointerPath, "utf8")).projectId === "prj_e2e",
+    JSON.parse(await readFile(pointerPath, "utf8")).bindings?.team?.projectId === "prj_e2e",
     "a conflicting pointer was overwritten without --force",
   );
-  const forced = await run(["project", "init", "prj_other", "--dir", repository, "--force", "--json"]);
+  const solo = await run(["project", "init", "prj_solo", "--mode", "solo", "--dir", repository, "--json"]);
+  assert(solo.code === 0, `solo pointer exit was ${solo.code}`);
+  const forced = await run(["project", "init", "prj_other", "--mode", "team", "--dir", repository, "--force", "--json"]);
   assert(forced.code === 0, `forced pointer exit was ${forced.code}`);
+  const both = JSON.parse(await readFile(pointerPath, "utf8"));
   assert(
-    JSON.parse(await readFile(pointerPath, "utf8")).projectId === "prj_other",
+    both.bindings?.team?.projectId === "prj_other" && both.bindings?.solo?.projectId === "prj_solo",
     "--force did not rebind the pointer",
   );
 
-  const cleared = await run(["project", "clear", "--dir", repository, "--json"]);
+  const clearedTeam = await run(["project", "clear", "--mode", "team", "--dir", repository, "--json"]);
+  assert(clearedTeam.code === 0, `project clear team exit was ${clearedTeam.code}`);
+  const onlySolo = JSON.parse(await readFile(pointerPath, "utf8"));
+  assert(
+    onlySolo.bindings?.solo?.projectId === "prj_solo" && onlySolo.bindings?.team === undefined,
+    "clearing team removed the solo binding too",
+  );
+  const cleared = await run(["project", "clear", "--mode", "solo", "--dir", repository, "--json"]);
   assert(cleared.code === 0, `project clear exit was ${cleared.code}`);
+  const missing = await run(["project", "resolve", "--mode", "solo", "--dir", repository, "--json"]);
+  assert(missing.code === 0, `project resolve empty exit was ${missing.code}`);
+  assert(JSON.parse(missing.stdout).projectId === null, "cleared pointer still resolves a project");
   const clearedAgain = await run(["project", "clear", "--dir", repository, "--json"]);
   assert(clearedAgain.code === 0, `second project clear exit was ${clearedAgain.code}`);
 } finally {
@@ -479,5 +512,5 @@ try {
 }
 
 console.log(
-  "cli-e2e: OK - 16 scenarios (version JSON, usage exit, secret rejection, MCP stdio initialize, tools/list, default Skill check, mcp-config generate, mcp-config merge, project bindings, browser login, connection list, argv secret rejection, HTTPS enforcement, remote registration, project init/force, project clear)",
+  "cli-e2e: OK - 16 scenarios (version JSON, usage exit, secret rejection, MCP stdio initialize, tools/list, default Skill check, mcp-config generate, mcp-config merge, project mode binding, browser login, connection list, argv secret rejection, HTTPS enforcement, remote registration, project init modes/force, project mode clear)",
 );

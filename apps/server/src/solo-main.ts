@@ -31,7 +31,7 @@ async function main(): Promise<void> {
   const runtime = await createSoloRuntime(config);
   await runtime.listen();
   process.stdout.write(
-    `PM Solo is ready at ${runtime.url} (loopback only). Project ${runtime.projectId}.\n`,
+    `PM Solo is ready at ${runtime.url} (loopback only). No project is selected.\n`,
   );
 
   let closing = false;

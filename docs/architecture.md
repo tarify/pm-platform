@@ -233,8 +233,8 @@ UI 冲突时保留草稿并重新读取；Agent 重试复用幂等键。AuditCon
 - 项目栏目：overview、briefs、items、milestones、releases、activity、decisions、members、audit、agents。
 - 视图层为 React 19；controller、hash 路由与 SDK 契约保持独立。URL 只带稳定实体 ID，不带令牌、actor 或角色。
 - 账号登录后 `GET /v1/console-session` 静默恢复；管理中心入口隐藏不是授权。
-- 通用宿主通过 `pm mcp` 或 `packages/mcp-host` 接入；第三方适配器只声明宿主入口并复用共享运行时。`packages/mcp-host` 负责读取本地凭据文件（默认 `%USERPROFILE%\.pm-platform\credentials.json`，多 profile 与 `activeProfileId`）或环境变量，校验 projectId 并转发 `tools/call`。每次调用重新读取凭据与本地配置，不缓存认证结果。
-- 目录到项目的解析只认 `.pm/project.json`：显式 projectId 优先，其次目录自身及向上逐级的指针，最后是 profile 的 `activeProjectId`。指针损坏立即失败，不回退父目录。登录、凭据与 Agent 切换、本机服务控制的公共入口见 [Agent 接入与集成](INTEGRATION.md)。
+- 通用宿主通过 `pm mcp` 或 `packages/mcp-host` 接入；第三方适配器只声明宿主入口并复用共享运行时。`packages/mcp-host` 负责读取本地凭据文件（默认 `%USERPROFILE%\.pm-platform\credentials.json`，多 profile 与 `activeProfileId`）或环境变量，校验 projectId 并转发 `tools/call`。当前生效 profile 的 `deploymentMode` 定义本机当前模式；每次调用重新读取凭据与本地配置，不缓存认证结果。
+- 目录到项目的解析只认 `.pm/project.json`：显式 projectId 优先，否则按当前模式读取目录自身及向上遇到的最近指针中的 `bindings.<mode>`。没有该模式绑定是正常的“未选择项目”空状态，不继续向上、不回退 profile 的 `activeProjectId`、不借用另一模式；指针损坏立即失败。仓库指针对模式与当前连接不承担存储。模式不是 AI 工具参数，切换模式、凭据或服务由用户操作，服务端仍对每次调用重新鉴权。登录、凭据与 Agent 切换、本机服务控制的公共入口见 [Agent 接入与集成](INTEGRATION.md)。
 
 ## 8. 部署 profile
 
@@ -257,11 +257,13 @@ flowchart TB
 | | 团队模式 | 单人模式 |
 |---|---|---|
 | 存储 | 独立 EDB PostgreSQL | `packages/embedded-pg` 嵌入式 PostgreSQL，数据目录独占 |
-| 身份 | 账号口令、邀请、配对码、`uat-` 与 `agt-` 凭据 | 服务端派生的单一 owner，回环免登录 |
+| 身份 | 账号口令、邀请、配对码、`uat-` 与 `agt-` 凭据 | 服务端派生的单一 owner，回环免登录；首次启动只初始化 owner |
 | 启动 | `pm-local.ps1 install` 注册计划任务 | `pm solo start` 一条命令 |
 | 隔离 | 独立数据目录、凭据文件与端口 | 独立数据目录、凭据文件与端口 |
 
 两种 profile 复用同一套领域模型、同一份迁移清单与同一个 Console，可同机共存。
+
+Solo 的 owner 可以创建、列出和切换多个项目；“单默认项目”不是领域模型。首次启动不创建项目、不预写绑定、不自动选择已有项目，既有项目保留。模式（solo/team）及连接是对应的本机路由：一次用户操作同时选择模式与匹配的连接，模式随后由宿主透明用于解析；AI 继续调用同一套业务工具，不传模式参数。
 
 ## 9. 架构验收清单
 

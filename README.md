@@ -12,7 +12,7 @@ pnpm build
 node apps/cli/bin/pm.mjs solo start
 ```
 
-单人模式使用嵌入式 PostgreSQL，仅监听本机回环地址。启动后会准备本机凭据和项目指针，并打开 Console。安装 `pm` 命令后，可直接使用：
+单人模式使用嵌入式 PostgreSQL，仅监听本机回环地址。首次启动只初始化本机 owner 身份与 Solo 凭据并打开 Console，不创建项目或仓库项目绑定；由用户在 Console 创建或选择项目后，用 `pm project init <projectId> --mode solo` 显式绑定到仓库。安装 `pm` 命令后，可直接使用：
 
 ```bash
 pm solo start

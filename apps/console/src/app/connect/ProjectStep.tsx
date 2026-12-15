@@ -112,12 +112,12 @@ export function ProjectStep({
       </div>
 
       <header className="cx-conn-step__head">
-        <p className="cx-conn-step__eyebrow">进入项目</p>
+        <p className="cx-conn-step__eyebrow">未选择项目</p>
         <h2 className="cx-conn-step__title">打开一个项目</h2>
         <p className="cx-conn-step__lead">
           {model.deploymentProfile === "solo"
-            ? "选择一个项目进入，也可以创建新项目或手动输入 ID。"
-            : "登录完成。选择一个项目进入，也可以创建新项目或手动输入 ID。"}
+            ? "当前尚未选择项目。选择一个项目进入，也可以创建新项目或手动输入 ID。"
+            : "登录完成，当前尚未选择项目。选择一个项目进入，也可以创建新项目或手动输入 ID。"}
         </p>
       </header>
 

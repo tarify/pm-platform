@@ -234,7 +234,7 @@ describe("agent-credential host session", () => {
     await h.proxy.close();
   });
 
-  it("injects only a missing project id and lets an explicit id win over the binding", async () => {
+  it("never uses the profile activeProjectId as project context", async () => {
     const { fetchImplementation, requests } = recorder((request) =>
       jsonResponse({
         jsonrpc: "2.0",
@@ -273,11 +273,16 @@ describe("agent-credential host session", () => {
     expect(initialized["result"]).toMatchObject({
       _meta: {
         "pm-platform": {
-          projectIdSource: "local-binding",
-          project: { id: "project-one", name: "One" },
+          deploymentMode: "team",
+          projectIdSource: "tool-arguments",
         },
       },
     });
+    expect(
+      (initialized["result"] as { _meta: { "pm-platform": object } })._meta[
+        "pm-platform"
+      ],
+    ).not.toHaveProperty("project");
 
     send(h.input, {
       jsonrpc: "2.0",
@@ -285,11 +290,12 @@ describe("agent-credential host session", () => {
       method: "tools/call",
       params: { name: "pm_get_project", arguments: {} },
     });
-    await h.reader.read();
-    expect(requests).toHaveLength(1);
-    expect(requests[0]?.body).toMatchObject({
-      params: { arguments: { projectId: "project-one" } },
+    const unbound = await h.reader.read();
+    expect(unbound["error"]).toMatchObject({
+      code: -32602,
+      data: { reason: "PROJECT_BINDING_REQUIRED" },
     });
+    expect(requests).toHaveLength(0);
 
     send(h.input, {
       jsonrpc: "2.0",
@@ -301,8 +307,8 @@ describe("agent-credential host session", () => {
       },
     });
     await h.reader.read();
-    expect(requests).toHaveLength(2);
-    expect(requests[1]?.body).toMatchObject({
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.body).toMatchObject({
       params: { arguments: { projectId: "project-one" } },
     });
 
@@ -317,8 +323,8 @@ describe("agent-credential host session", () => {
     });
     const forwarded = await h.reader.read();
     expect(forwarded["error"]).toBeUndefined();
-    expect(requests).toHaveLength(3);
-    expect(requests[2]?.body).toMatchObject({
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.body).toMatchObject({
       params: { arguments: { projectId: "project-two" } },
     });
 
@@ -329,12 +335,12 @@ describe("agent-credential host session", () => {
       params: { name: "pm_bootstrap_project", arguments: { name: "New" } },
     });
     await h.reader.read();
-    expect(requests).toHaveLength(4);
-    expect(requests[3]?.body).toMatchObject({
+    expect(requests).toHaveLength(3);
+    expect(requests[2]?.body).toMatchObject({
       params: { arguments: { name: "New" } },
     });
     expect(
-      (requests[3]?.body["params"] as { arguments?: Record<string, unknown> })
+      (requests[2]?.body["params"] as { arguments?: Record<string, unknown> })
         .arguments,
     ).not.toHaveProperty("projectId");
     await h.proxy.close();
@@ -469,7 +475,8 @@ describe("agent-credential host session", () => {
       reason: "WORKSPACE_FILE_DEPRECATED",
       path: mapFile,
       bindings: 1,
-      replacement: ".pm/project.json via \"pm project init <projectId>\"",
+      replacement:
+        ".pm/project.json via \"pm project init <projectId> --mode <solo|team>\"",
     });
     expect(JSON.stringify(status)).toContain("pm project init");
   });
@@ -1198,6 +1205,139 @@ describe("working-directory project source", () => {
     expect(requests[0]?.body).toMatchObject({
       params: { arguments: { projectId: "project-from-directory" } },
     });
+    await h.proxy.close();
+  });
+
+  it("routes an unbound mode to an explicit empty state without borrowing the other mode", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "pm-mcp-host-"));
+    deprecatedRoots.push(directory);
+    const home = join(directory, "home");
+    const repository = join(home, "repo");
+    mkdirSync(join(repository, ".pm"), { recursive: true });
+    writeFileSync(
+      join(repository, ".pm", "project.json"),
+      JSON.stringify({
+        version: 2,
+        bindings: { team: { projectId: "project-team", name: "Team" } },
+      }),
+      "utf8",
+    );
+    const credentialFile = JSON.stringify({
+      version: 2,
+      activeProfileId: "solo-profile",
+      profiles: [
+        {
+          id: "solo-profile",
+          label: "Solo connection",
+          deploymentMode: "solo",
+          serverUrl: "http://127.0.0.1:4100",
+          credential: AGENT_TOKEN,
+          projects: [{ id: "project-team", name: "Team" }],
+          activeProjectId: "project-team",
+        },
+      ],
+    });
+    const credentialsPath = join(home, "credentials.json");
+    const { fetchImplementation, requests } = recorder(() =>
+      jsonResponse({ jsonrpc: "2.0", id: 1, result: {} }),
+    );
+    const h = harness(
+      { PM_CONNECTION_FILE: credentialsPath },
+      fetchImplementation,
+      (path) => (path === credentialsPath ? credentialFile : missingFile()),
+      undefined,
+      home,
+    );
+
+    send(h.input, INITIALIZE);
+    const initialized = await h.reader.read();
+    expect(initialized["result"]).toMatchObject({
+      _meta: { "pm-platform": { deploymentMode: "solo" } },
+    });
+    send(h.input, {
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: {
+        name: "pm_get_project",
+        arguments: { sourceDirectory: repository },
+      },
+    });
+    const rejected = await h.reader.read();
+    expect(rejected["error"]).toMatchObject({
+      code: -32602,
+      data: { reason: "PROJECT_NOT_BOUND" },
+    });
+    expect(JSON.stringify(rejected)).not.toContain("project-team");
+    expect(requests).toHaveLength(0);
+    await h.proxy.close();
+  });
+
+  it("injects only the binding of the host-owned deployment mode", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "pm-mcp-host-"));
+    deprecatedRoots.push(directory);
+    const home = join(directory, "home");
+    const repository = join(home, "repo");
+    mkdirSync(join(repository, ".pm"), { recursive: true });
+    writeFileSync(
+      join(repository, ".pm", "project.json"),
+      JSON.stringify({
+        version: 2,
+        bindings: {
+          team: { projectId: "project-team" },
+          solo: { projectId: "project-solo", name: "Solo" },
+        },
+      }),
+      "utf8",
+    );
+    const credentialFile = JSON.stringify({
+      version: 2,
+      activeProfileId: "solo-profile",
+      profiles: [
+        {
+          id: "solo-profile",
+          label: "Solo connection",
+          deploymentMode: "solo",
+          serverUrl: "http://127.0.0.1:4100",
+          credential: AGENT_TOKEN,
+        },
+      ],
+    });
+    const credentialsPath = join(home, "credentials.json");
+    const { fetchImplementation, requests } = recorder((request) =>
+      jsonResponse({
+        jsonrpc: "2.0",
+        id: request.body["id"],
+        result: { content: [], structuredContent: { ok: true } },
+      }),
+    );
+    const h = harness(
+      { PM_CONNECTION_FILE: credentialsPath },
+      fetchImplementation,
+      (path) => (path === credentialsPath ? credentialFile : missingFile()),
+      undefined,
+      home,
+    );
+
+    send(h.input, INITIALIZE);
+    await h.reader.read();
+    send(h.input, {
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: {
+        name: "pm_get_project",
+        arguments: { sourceDirectory: repository },
+      },
+    });
+    const forwarded = await h.reader.read();
+    expect(forwarded["error"]).toBeUndefined();
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.body).toMatchObject({
+      params: { arguments: { projectId: "project-solo" } },
+    });
+    expect(JSON.stringify(requests[0]?.body)).not.toContain("project-team");
+    expect(JSON.stringify(requests[0]?.body)).not.toContain('"mode"');
     await h.proxy.close();
   });
 });

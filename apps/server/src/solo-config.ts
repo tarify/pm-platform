@@ -4,13 +4,14 @@
  * The solo profile is the same product deployed for one person on one
  * machine. It keeps every domain rule of the shared PM Platform and changes
  * only deployment facts: an embedded database instead of a PostgreSQL server,
- * a loopback-only listener, one tenant, one owner and one default project.
+ * a loopback-only listener, one tenant and one owner. Projects are created by
+ * the owner like any other project; startup creates none.
  *
  * Nothing in this module is a secret. The owner token is generated per
  * process and is never written to disk, printed or returned; the local host
  * reaches the solo server through the loopback identity of the local process.
  */
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { join, resolve } from "node:path";
 import { createPrincipal } from "@pm-platform/core";
 import type { Principal } from "@pm-platform/core";
@@ -35,13 +36,6 @@ export const SOLO_DEFAULT_PORT = 3100;
 
 /** Directory name under the platform data root. */
 export const SOLO_STATE_DIR_NAME = "PM Solo";
-
-/** Name of the default project created on first start. */
-export const SOLO_DEFAULT_PROJECT_NAME = "Solo";
-
-/** Objective of the default project created on first start. */
-export const SOLO_DEFAULT_PROJECT_OBJECTIVE =
-  "单人模式默认项目：一个人的 PM 工作台。";
 
 /** State file written into the solo state directory. */
 export const SOLO_STATE_FILE_NAME = "solo-state.json";
@@ -71,7 +65,7 @@ export interface SoloConfig {
   readonly credentialFile: string;
   /** File the CLI asks the server to stop. */
   readonly stopFile: string;
-  /** The profile's own state file (pid, port, project id). */
+  /** The profile's own state file (pid, port, identity). */
   readonly stateFile: string;
   /** Always loopback; the solo profile has no remote listener. */
   readonly host: typeof SOLO_HOST;
@@ -88,21 +82,6 @@ export interface SoloConfig {
    * identity instead.
    */
   readonly ownerToken: string;
-  /** Deterministic id of the default project. */
-  readonly projectId: string;
-}
-
-/**
- * Deterministic default project id.
- *
- * The same tenant and owner always map to the same project, so a repeated
- * start reuses the existing project instead of creating a second one.
- */
-export function soloProjectId(tenantId: string, ownerId: string): string {
-  const digest = createHash("sha256")
-    .update(`${tenantId}\n${ownerId}`, "utf8")
-    .digest("hex");
-  return `prj_${digest.slice(0, 32)}`;
 }
 
 function readDirectory(
@@ -201,6 +180,5 @@ export function readSoloConfig(
       createdAt: now.toISOString(),
     }),
     ownerToken: randomBytes(32).toString("base64url"),
-    projectId: soloProjectId(tenantId, ownerId),
   };
 }

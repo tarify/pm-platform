@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -15,16 +15,13 @@ import {
 } from "./index.js";
 
 const USER_TOKEN = `uat-cli-project_${"a".repeat(40)}`;
-const AGENT_TOKEN = `agt-cli-agent_${"b".repeat(40)}`;
 
 let root = "";
-let credentialsFile = "";
 let cliPathFile = "";
 let hostConfigFile = "";
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "pm-cli-foundation-"));
-  credentialsFile = join(root, "credentials.json");
   cliPathFile = join(root, "pm-cli-path.txt");
   hostConfigFile = join(root, "host-mcp.json");
 });
@@ -33,34 +30,6 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-function profile(overrides: Record<string, unknown> = {}): Record<string, unknown> {
-  return {
-    id: "profile-local",
-    label: "本机",
-    serverUrl: "http://127.0.0.1:3000",
-    credential: USER_TOKEN,
-    agentId: "cli-agent",
-    agents: [],
-    projects: [],
-    ...overrides,
-  };
-}
-
-async function writeStore(
-  profiles: readonly Record<string, unknown>[],
-  activeProfileId = "profile-local",
-): Promise<void> {
-  await writeFile(
-    credentialsFile,
-    JSON.stringify({ version: 2, activeProfileId, profiles }),
-    "utf8",
-  );
-}
-
-function projectEnv(): NodeJS.ProcessEnv {
-  return { PM_CONNECTION_FILE: credentialsFile };
-}
-
 function configEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   return { PM_CLI_PATH_FILE: cliPathFile, ...extra };
 }
@@ -68,162 +37,92 @@ function configEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
 const PM_LAUNCHER = "C:\\Program Files\\PM Platform\\app\\cli\\pm.cmd";
 
 describe("pm project", () => {
-  it("lists an empty binding set for a profile with no projects", async () => {
-    await writeStore([profile()]);
+  async function repo(): Promise<string> {
+    const directory = join(root, "repo");
+    await mkdir(directory, { recursive: true });
+    return directory;
+  }
 
-    const result = await execute(["project", "list", "--json"], {
-      project: { env: projectEnv() },
-    });
+  function pointerFile(directory: string): string {
+    return join(directory, ".pm", "project.json");
+  }
 
-    expect(result.exitCode).toBe(CLI_EXIT.ok);
-    expect(result.stderr).toBe("");
-    const document = JSON.parse(result.stdout) as {
-      profileId: string;
-      activeProjectId: string | null;
-      projects: readonly unknown[];
-    };
-    expect(document.profileId).toBe("profile-local");
-    expect(document.activeProjectId).toBeNull();
-    expect(document.projects).toEqual([]);
-  });
-
-  it("binds, selects and removes projects through the shared settings facade", async () => {
-    await writeStore([profile()]);
-
-    const added = await execute(
-      ["project", "add", "prj_one", "第一个项目", "--json"],
-      { project: { env: projectEnv() } },
-    );
-    expect(added.exitCode).toBe(CLI_EXIT.ok);
-    const afterAdd = JSON.parse(added.stdout) as {
-      activeProjectId: string | null;
-      projects: readonly { id: string; name: string; active: boolean }[];
-    };
-    expect(afterAdd.projects).toEqual([
-      { id: "prj_one", name: "第一个项目", active: true },
+  it("writes independent solo and team bindings into the v2 pointer", async () => {
+    const directory = await repo();
+    const solo = await execute([
+      "project", "init", "prj_solo", "--mode", "solo", "--name", "Solo 项目", "--dir", directory, "--json",
     ]);
-    // The first bound project becomes the active one, like the runtime CLI.
-    expect(afterAdd.activeProjectId).toBe("prj_one");
-
-    const second = await execute(
-      ["project", "add", "prj_two", "第二个项目", "--json"],
-      { project: { env: projectEnv() } },
+    expect(solo.exitCode, solo.stderr).toBe(CLI_EXIT.ok);
+    expect(await readFile(pointerFile(directory), "utf8")).toBe(
+      `${JSON.stringify({ version: 2, bindings: { solo: { projectId: "prj_solo", name: "Solo 项目" } } }, null, 2)}\n`,
     );
-    expect(second.exitCode).toBe(CLI_EXIT.ok);
-    expect(
-      (JSON.parse(second.stdout) as { activeProjectId: string }).activeProjectId,
-    ).toBe("prj_one");
-
-    const used = await execute(["project", "use", "prj_two", "--json"], {
-      project: { env: projectEnv() },
-    });
-    expect(used.exitCode).toBe(CLI_EXIT.ok);
-    expect(
-      (JSON.parse(used.stdout) as { activeProjectId: string }).activeProjectId,
-    ).toBe("prj_two");
-
-    const removed = await execute(["project", "remove", "prj_two", "--json"], {
-      project: { env: projectEnv() },
-    });
-    expect(removed.exitCode).toBe(CLI_EXIT.ok);
-    const afterRemove = JSON.parse(removed.stdout) as {
-      activeProjectId: string | null;
-      projects: readonly { id: string }[];
-    };
-    expect(afterRemove.projects.map((project) => project.id)).toEqual(["prj_one"]);
-    expect(afterRemove.activeProjectId).toBe("prj_one");
-  });
-
-  it("keeps the credential file compatible with the shared runtime schema", async () => {
-    await writeStore([profile()]);
-
-    await execute(["project", "add", "prj_one", "第一个项目", "--json"], {
-      project: { env: projectEnv() },
-    });
-
-    const written = JSON.parse(
-      await readFile(credentialsFile, "utf8"),
-    ) as {
-      version: number;
-      activeProfileId: string;
-      profiles: { projects: { id: string; name: string }[]; activeProjectId: string }[];
-    };
-    expect(written.version).toBe(2);
-    expect(written.activeProfileId).toBe("profile-local");
-    expect(written.profiles[0]?.projects).toEqual([
-      { id: "prj_one", name: "第一个项目" },
+    const team = await execute([
+      "project", "init", "prj_team", "--mode", "team", "--dir", directory, "--json",
     ]);
-    expect(written.profiles[0]?.activeProjectId).toBe("prj_one");
-  });
-
-  it("rejects an unbound project and an invalid project id with the config exit code", async () => {
-    await writeStore([profile()]);
-
-    const unbound = await execute(["project", "use", "prj_missing", "--json"], {
-      project: { env: projectEnv() },
+    expect(team.exitCode, team.stderr).toBe(CLI_EXIT.ok);
+    expect(JSON.parse(await readFile(pointerFile(directory), "utf8"))).toEqual({
+      version: 2,
+      bindings: {
+        solo: { projectId: "prj_solo", name: "Solo 项目" },
+        team: { projectId: "prj_team" },
+      },
     });
-    expect(unbound.exitCode).toBe(CLI_EXIT.config);
-    expect(unbound.stdout).toBe("");
-    expect(unbound.stderr).toContain("尚未绑定");
-
-    const invalid = await execute(
-      ["project", "add", "bad project id", "名称", "--json"],
-      { project: { env: projectEnv() } },
-    );
-    expect(invalid.exitCode).toBe(CLI_EXIT.config);
-    expect(invalid.stderr).not.toContain(USER_TOKEN);
   });
 
-  it("asks for a credential profile when the file is missing", async () => {
-    const result = await execute(["project", "list", "--json"], {
-      project: { env: projectEnv() },
+  it("resolves only the requested mode and reports no binding as a normal empty state", async () => {
+    const directory = await repo();
+    const empty = await execute(["project", "resolve", "--mode", "solo", "--dir", directory, "--json"]);
+    expect(empty.exitCode, empty.stderr).toBe(CLI_EXIT.ok);
+    expect(JSON.parse(empty.stdout)).toMatchObject({ mode: "solo", projectId: null, resolved: null });
+    await execute(["project", "init", "prj_team", "--mode", "team", "--dir", directory, "--json"]);
+    const solo = await execute(["project", "resolve", "--mode", "solo", "--dir", directory, "--json"]);
+    expect(JSON.parse(solo.stdout)).toMatchObject({ mode: "solo", projectId: null, resolved: null });
+    // The omitted mode keeps the historical team default.
+    const team = await execute(["project", "resolve", "--dir", directory, "--json"]);
+    expect(JSON.parse(team.stdout)).toMatchObject({ mode: "team", projectId: "prj_team", resolved: "prj_team" });
+  });
+
+  it("clears only the requested mode and keeps the other binding", async () => {
+    const directory = await repo();
+    await execute(["project", "init", "prj_solo", "--mode", "solo", "--dir", directory, "--json"]);
+    await execute(["project", "init", "prj_team", "--mode", "team", "--dir", directory, "--json"]);
+    const cleared = await execute(["project", "clear", "--mode", "solo", "--dir", directory, "--json"]);
+    expect(cleared.exitCode, cleared.stderr).toBe(CLI_EXIT.ok);
+    expect(JSON.parse(cleared.stdout)).toMatchObject({ action: "clear", mode: "solo", changed: true });
+    expect(JSON.parse(await readFile(pointerFile(directory), "utf8"))).toEqual({
+      version: 2,
+      bindings: { team: { projectId: "prj_team" } },
     });
-    expect(result.exitCode).toBe(CLI_EXIT.config);
-    expect(result.stderr).toContain("凭据 profile");
+    const again = await execute(["project", "clear", "--mode", "solo", "--dir", directory, "--json"]);
+    expect(JSON.parse(again.stdout)).toMatchObject({ mode: "solo", changed: false });
+    const last = await execute(["project", "clear", "--mode", "team", "--dir", directory, "--json"]);
+    expect(JSON.parse(last.stdout)).toMatchObject({ mode: "team", changed: true });
+    await expect(stat(pointerFile(directory))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
-  it("renders a human document without JSON", async () => {
-    await writeStore([profile({ projects: [{ id: "prj_one", name: "第一个项目" }], activeProjectId: "prj_one" })]);
-
-    const result = await execute(["project", "list"], {
-      project: { env: projectEnv() },
-    });
-
-    expect(result.exitCode).toBe(CLI_EXIT.ok);
-    expect(result.stdout).toContain("PM 项目绑定（list）");
-    expect(result.stdout).toContain("* prj_one");
-    expect(() => {
-      JSON.parse(result.stdout);
-    }).toThrow();
-  });
-
-  it("rejects secret-bearing arguments and malformed invocations", async () => {
-    await writeStore([profile()]);
-
+  it("rejects the removed profile binding commands, secret-bearing arguments and malformed invocations", async () => {
+    const directory = await repo();
     for (const argv of [
       ["project"],
       ["project", "bogus"],
-      ["project", "list", "extra"],
-      ["project", "add", "prj_one"],
-      ["project", "use"],
-      ["project", "--json", "list"],
+      ["project", "list"],
+      ["project", "use", "prj_one"],
+      ["project", "add", "prj_one", "名称"],
+      ["project", "remove", "prj_one"],
+      ["project", "init"],
+      ["project", "init", "prj_one", "--mode", "other"],
+      ["project", "--json", "init", "prj_one"],
     ]) {
-      const result = await execute(argv, { project: { env: projectEnv() } });
+      const result = await execute(argv);
       expect(result.exitCode).toBe(CLI_EXIT.usage);
       expect(result.stderr).toContain("用法：pm project");
     }
-
-    const secret = await execute(["project", "add", USER_TOKEN, "名称"], {
-      project: { env: projectEnv() },
-    });
+    const secret = await execute(["project", "init", USER_TOKEN, "--dir", directory]);
     expect(secret.exitCode).toBe(CLI_EXIT.usage);
     expect(secret.stderr).not.toContain(USER_TOKEN);
-
-    const agentSecret = await execute(["project", "use", AGENT_TOKEN, "--json"], {
-      project: { env: projectEnv() },
-    });
-    expect(agentSecret.exitCode).toBe(CLI_EXIT.usage);
-    expect(agentSecret.stderr).not.toContain(AGENT_TOKEN);
+    const invalid = await execute(["project", "init", "bad project id", "--dir", directory, "--json"]);
+    expect(invalid.exitCode).toBe(CLI_EXIT.usage);
+    expect(invalid.stderr).not.toContain(USER_TOKEN);
   });
 });
 

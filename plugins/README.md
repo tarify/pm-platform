@@ -43,11 +43,12 @@ PM 业务工具包括项目、Brief、Item、Milestone、Release prepare、Decis
 | 连接列表、登记、测试、移除 | `listConnections()`、`registerConnection()`、`removeConnection()` | `@pm-platform/plugin-settings` |
 | 新增、修改、删除 profile | `addProfile()`、`updateProfile()`、`removeProfile()` | `@pm-platform/plugin-settings` |
 | 切换当前凭据 | `activateProfile()` | `@pm-platform/plugin-settings` |
+| 同时选择模式与匹配连接 | `selectConnection()` | `@pm-platform/plugin-settings` |
 | Agent 花名册增删改 | `addRosterAgent()`、`renameRosterAgent()`、`removeRosterAgent()` | `@pm-platform/plugin-settings` |
 | 切换当前 Agent | `activateRosterAgent()` | `@pm-platform/plugin-settings` |
 | 单次调用指定本机 Agent | `callPmTool(..., { agentId })` | `@pm-platform/mcp-host` |
-| 项目绑定与切换 | `addProjectBinding()`、`useProjectBinding()`、`removeProjectBinding()` | `@pm-platform/plugin-settings` |
-| 目录解析项目 | `resolveProjectForDirectory()` | `@pm-platform/local-workspaces` |
+| 按模式读取目录绑定 | `resolveProjectForMode()`（无绑定返回 `null`）、`resolveProjectForDirectory()`（抛错约定） | `@pm-platform/local-workspaces` |
+| 写入仓库项目绑定 | 用户命令 `pm project init <projectId> --mode <solo|team>` | `@pm-platform/cli` |
 
 ### 服务与 Solo
 
@@ -89,12 +90,19 @@ await runMcpHostCli(process.argv.slice(2));
 import {
   PM_MCP_TOOLS,
   callPmTool,
+  readHostSession,
 } from "@pm-platform/mcp-host";
-import { resolveProjectForDirectory } from "@pm-platform/local-workspaces";
+import { resolveProjectForMode } from "@pm-platform/local-workspaces";
 
 export async function callFromHost(toolName, directory, args) {
-  const projectId = await resolveProjectForDirectory(directory);
-  return callPmTool(toolName, { ...args, projectId });
+  // 模式来自本机当前连接，不是调用者或模型传入的参数。
+  const session = readHostSession(process.env);
+  const resolved = await resolveProjectForMode(directory, session.deploymentMode);
+  if (resolved === null) {
+    // 正常空状态：提示用户先选择或绑定项目，不执行本次调用。
+    return { status: "needs-project", message: "未选择项目，请先选择或绑定项目。" };
+  }
+  return callPmTool(toolName, { ...args, projectId: resolved.projectId });
 }
 
 export const toolCatalog = PM_MCP_TOOLS;
@@ -112,11 +120,13 @@ import {
 } from "@pm-platform/plugin-settings";
 
 const view = readSettingsView(process.env);
-await activateProfile(process.env, selectedProfileId);
+await activateProfile(process.env, selectedProfileId, selectedMode);
+// 或一次完成“模式 + 匹配连接”的选择：
+// await selectConnection(process.env, { name: selectedProfileId, deploymentMode: selectedMode });
 await activateRosterAgent(process.env, selectedAgentId);
 ```
 
-`readSettingsView()` 不包含凭据秘密部分。profile 或 Agent 切换后，共享运行时在下次调用重新读取本机状态。
+`readSettingsView()` 不包含凭据秘密部分。当前模式来自生效 profile 的 `deploymentMode`，选择连接与模式由同一次按锁写入生效；`selectConnection()` 校验所选连接属于请求模式，不匹配则拒绝且不改变当前连接。profile 或 Agent 切换后，共享运行时在下次调用重新读取本机状态。模式不从工具参数读取，AI 不能自行切换模式、凭据或服务。
 
 `agt-` 自动化凭据固定 Agent，不能使用 roster 切换。用户凭据的 `agentId` 仍需通过服务端归属、冻结和项目权限校验。
 
@@ -142,8 +152,10 @@ pm service status   → runServiceAction("status")
 - 交互式：`PM_SERVER_URL` + `PM_USER_BEARER`，加本机 agent 声明。
 - 自动化：`PM_SERVER_URL` + `PM_AGENT_BEARER`。
 - 默认凭据文件：`%USERPROFILE%\.pm-platform\credentials.json`。
-- 项目解析：显式 `projectId` → 目录 `.pm/project.json` → profile `activeProjectId`。
-- 指针损坏立即失败，不猜测父目录、目录名或 Git remote。
+- 当前模式是生效 profile 的 `deploymentMode`（旧 profile 缺省时 id `solo` 为 solo，其余为 team）；环境变量凭据默认 team，可用 `PM_DEPLOYMENT_MODE` 指定。
+- `.pm/project.json` 为 v2：`bindings.solo` 与 `bindings.team` 各自保存 `{ projectId, name? }`；v1 指针仍可读。
+- 项目解析：显式 `projectId` → 当前 `sourceDirectory` 的最近指针中当前模式的绑定。没有绑定返回 `PROJECT_NOT_BOUND`，是正常空状态；不使用 profile 的 `activeProjectId`、不借用另一模式、不自动选第一个项目。
+- 指针损坏返回 `PROJECT_POINTER_INVALID`，不猜测父目录、目录名或 Git remote。
 - 每次调用重新读取凭据并重新鉴权。
 
 完整配置和错误语义见 [`docs/INTEGRATION.md`](../docs/INTEGRATION.md)。
@@ -170,7 +182,7 @@ pm service status   → runServiceAction("status")
 至少验证：
 
 1. 两种凭据轨道的握手、工具目录和工具调用。
-2. 项目指针、显式项目和 profile 兜底顺序。
+2. 显式项目、当前模式的项目指针绑定、正常空状态与损坏指针的区分；切换模式后不会借用另一模式的绑定。
 3. 凭据与 Agent 切换后的下一次调用使用新状态。
 4. 无权限、冻结 Agent、非法指针和服务不可用。
 5. 日志、设置页面与错误中无凭据秘密。

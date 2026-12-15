@@ -5,7 +5,6 @@ import {
   SOLO_OWNER_AUTH_SUBJECT,
   SOLO_TENANT_ID,
   readSoloConfig,
-  soloProjectId,
 } from "./solo-config.js";
 import {
   SOLO_LOOPBACK_CLIENT_ID,
@@ -24,12 +23,9 @@ function environment(
 }
 
 describe("solo configuration", () => {
-  it("derives a stable default project id from the tenant and owner", () => {
-    const first = soloProjectId(SOLO_TENANT_ID, "user-solo-owner");
-    const second = soloProjectId(SOLO_TENANT_ID, "user-solo-owner");
-    expect(first).toBe(second);
-    expect(first).toMatch(/^prj_[0-9a-f]{32}$/u);
-    expect(soloProjectId(SOLO_TENANT_ID, "user-other")).not.toBe(first);
+  it("has no default project id in the runtime configuration", () => {
+    const config = readSoloConfig(environment(), "D:\\repo", NOW);
+    expect(config).not.toHaveProperty("projectId");
   });
 
   it("keeps every path inside the solo state directory", () => {

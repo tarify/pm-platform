@@ -87,19 +87,12 @@ const USAGE = `pm — PM Platform 本机命令行工具
   pm doctor [--json]             聚合配置、连接与服务诊断（不自动修复）
   pm service status|start|stop|restart [--json]
                                  受管本机服务状态与控制（仅回环 profile）
-  pm project list [--json]       列出当前 profile 已绑定的项目
-  pm project use <projectId> [--json]
-                                 切换当前 profile 的默认项目
-  pm project add <projectId> <name> [--json]
-                                 绑定（或重命名）一个项目
-  pm project remove <projectId> [--json]
-                                 解除一个项目绑定
-  pm project init <projectId> [--name <name>] [--dir <path>] [--force] [--json]
-                                 在仓库根写入 .pm/project.json 项目指针
-  pm project clear [--dir <path>] [--json]
-                                 清除 .pm/project.json 项目指针
-  pm project resolve [--dir <path>] [--json]
-                                 报告目录当前解析到的项目
+  pm project init <projectId> [--mode <solo|team>] [--name <name>] [--dir <path>] [--force] [--json]
+                                 在仓库根写入该模式的项目绑定（--mode 缺省 team）
+  pm project clear [--mode <solo|team>] [--dir <path>] [--json]
+                                 清除指定模式或整个项目指针
+  pm project resolve [--mode <solo|team>] [--dir <path>] [--json]
+                                 报告目录在指定模式解析到的项目（--mode 缺省 team）
   pm auth login --server <url> [--project <id>] [--agent <id>] [--label <text>] [--json]
                                  浏览器一键授权，凭据写入本机凭据文件
   pm connection add --url <url> [--label <text>]
@@ -107,6 +100,8 @@ const USAGE = `pm — PM Platform 本机命令行工具
   pm connection list             列出已登记的服务连接
   pm connection test [--name <id>]
                                  用真实握手验证连接与凭据
+  pm connection use --name <id> [--mode <solo|team>]
+                                 一次选择模式与匹配的连接并设为生效
   pm connection remove --name <id>
                                  移除一个服务连接
   pm mcp-config [--json]         读取 pm-cli-path.txt，输出 mcpServers.pm-platform
@@ -114,7 +109,7 @@ const USAGE = `pm — PM Platform 本机命令行工具
                                  生成并合并到宿主 MCP 配置文件（保留其他内容）
   pm solo start [--dir <path>]|status|stop|open [--json]
                                  单人模式：启动、状态、停止与打开控制台
-                                 （start 在目录写入或复用 .pm/project.json）
+                                 （start 只初始化 owner 与该模式连接，不创建项目或绑定）
   pm mcp                         标准 MCP stdio（stdout 仅协议帧）
   pm --help                      显示本帮助
 

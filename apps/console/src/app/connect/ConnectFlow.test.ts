@@ -49,6 +49,7 @@ async function render(
     apiBaseUrl?: string;
     allowRemoteOrigins?: boolean;
     deploymentProfile?: "team" | "solo";
+    projects?: typeof CONNECTION.projects;
   } = {},
 ) {
   const { actions, calls } = createActions();
@@ -57,7 +58,10 @@ async function render(
       ? {
           connected: true,
           phase: "ready",
-          connection: CONNECTION,
+          connection: {
+            ...CONNECTION,
+            projects: options.projects ?? CONNECTION.projects,
+          },
         }
       : {}),
     ...(options.apiBaseUrl === undefined ? {} : { apiBaseUrl: options.apiBaseUrl }),
@@ -145,6 +149,21 @@ async function openOtherMethods(container: HTMLElement): Promise<void> {
 }
 
 describe("connect flow", () => {
+  it("shows the normal unselected state with zero projects and never auto-opens or creates one", async () => {
+    const { container, calls } = await render({
+      connected: true,
+      projects: [],
+      deploymentProfile: "solo",
+    });
+    expect(container.textContent ?? "").toContain("未选择项目");
+    expect(container.textContent ?? "").toContain("还没有可见项目");
+    expect(container.textContent ?? "").not.toContain("PROJECT_NOT_BOUND");
+    expect(container.textContent ?? "").not.toContain("错误");
+    expect(calls.openProject).toHaveLength(0);
+    expect(calls.bootstrapProject).toHaveLength(0);
+    expect(container.querySelector('[data-testid^="project-option-"]')).toBeNull();
+  });
+
   it("starts on the service step and checks the base URL before authorizing", async () => {
     const { container, calls } = await render();
     await type(field(container, "api-base-url"), "http://127.0.0.1:3100");

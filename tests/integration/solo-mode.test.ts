@@ -1,21 +1,19 @@
 /**
- * I179-I183 integration: the solo deployment profile end to end (Solo).
+ * Solo deployment profile end to end: owner-only bootstrap, multiple projects,
+ * per-mode repository bindings, and the real stdio host.
  *
- * The suite drives the real product surface: `pm solo` starts the embedded
- * server, the server bootstraps the solo identity, the CLI writes the
- * profile's own credential file and registers the working directory, and the
- * shared MCP host then calls a project tool with a `sourceDirectory`.
- *
- * project resolution retired the machine-wide `workspaces.json` map: the registration
- * is the `{ version: 1, projectId }` pointer at `<workDir>/.pm/project.json`.
+ * The suite drives the real product surface. `pm solo start` initializes the
+ * embedded server and the owner identity but creates no project and no
+ * binding; the owner creates projects through the Console API and binds a
+ * repository explicitly with the v2 pointer.
  */
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawn } from "node:child_process";
 import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { runSoloAction } from "@pm-platform/cli";
+import { execute, runSoloAction } from "@pm-platform/cli";
 import { createMcpHostProxy } from "@pm-platform/mcp-host";
 
 vi.setConfig({ testTimeout: 180_000 });
@@ -41,9 +39,6 @@ afterEach(async () => {
 
 interface SoloFixture {
   readonly stateDir: string;
-  /** The retired machine-wide map; nothing may create it any more. */
-  readonly legacyMapFile: string;
-  /** Directory the session runs in; `pm solo start` writes its pointer. */
   readonly workDir: string;
   /** `<workDir>/.pm/project.json`, the only directory→project fact. */
   readonly pointerFile: string;
@@ -61,7 +56,6 @@ async function makeFixture(): Promise<SoloFixture> {
   const fixture: SoloFixture = {
     stateDir,
     workDir,
-    legacyMapFile: join(stateDir, "workspaces.json"),
     pointerFile: join(workDir, ".pm", "project.json"),
     env: {
       ...process.env,
@@ -84,23 +78,8 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
-/** Reads the committed pointer and asserts its exact documented shape. */
-async function readPointer(
-  fixture: SoloFixture,
-): Promise<{ version: number; projectId: string }> {
-  const text = await readFile(fixture.pointerFile, "utf8");
-  const parsed = JSON.parse(text) as Record<string, unknown>;
-  // The committed file may carry nothing but these two fields: an `agentId`
-  // would let another checkout impersonate an agent it does not own.
-  expect(Object.keys(parsed).sort()).toEqual(["projectId", "version"]);
-  expect(parsed["version"]).toBe(1);
-  expect(typeof parsed["projectId"]).toBe("string");
-  return parsed as unknown as { version: number; projectId: string };
-}
-
 async function startSolo(fixture: SoloFixture): Promise<{
   readonly url: string;
-  readonly projectId: string;
   readonly credentialReused: boolean;
 }> {
   const outcome = await runSoloAction("start", {
@@ -110,10 +89,10 @@ async function startSolo(fixture: SoloFixture): Promise<{
   });
   expect(outcome.exitCode, outcome.result.message).toBe(0);
   expect(outcome.result.url).not.toBeNull();
-  expect(outcome.result.projectId).not.toBeNull();
+  expect(outcome.result.projectId).toBeNull();
+  expect(outcome.result.projectPointer).toBeNull();
   return {
     url: outcome.result.url ?? "",
-    projectId: outcome.result.projectId ?? "",
     credentialReused: outcome.result.credentialReused,
   };
 }
@@ -126,10 +105,109 @@ async function stopSolo(fixture: SoloFixture): Promise<void> {
   expect(outcome.exitCode).toBe(0);
 }
 
+interface SessionBody {
+  readonly session: { readonly kind: string };
+  readonly projects: readonly { readonly id: string; readonly name: string }[];
+}
+
+async function openConsole(url: string): Promise<string> {
+  const page = await fetch(url);
+  expect(page.status).toBe(200);
+  const cookie = (page.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+  expect(cookie).toContain("pm_console_session=");
+  return cookie;
+}
+
+async function readSession(url: string, cookie: string): Promise<SessionBody> {
+  const response = await fetch(`${url}/v1/console-session`, {
+    headers: { cookie },
+  });
+  expect(response.status).toBe(200);
+  return (await response.json()) as SessionBody;
+}
+
+/** Creates an owner project through the same HTTP API the Console uses. */
+async function createProject(
+  url: string,
+  cookie: string,
+  name: string,
+  idempotencyKey: string,
+): Promise<string> {
+  const response = await fetch(`${url}/v1/projects`, {
+    method: "POST",
+    headers: {
+      cookie,
+      "x-pm-console": "1",
+      "content-type": "application/json",
+      "idempotency-key": idempotencyKey,
+    },
+    body: JSON.stringify({ name }),
+  });
+  const text = await response.text();
+  expect(response.ok, text).toBe(true);
+  const body = JSON.parse(text) as { projectId?: unknown };
+  expect(typeof body.projectId).toBe("string");
+  return body.projectId as string;
+}
+
+async function readCredentialProfile(fixture: SoloFixture): Promise<{
+  readonly activeProfileId: string;
+  readonly id: string;
+  readonly deploymentMode?: string;
+  readonly projects: readonly unknown[];
+  readonly activeProjectId: string | null;
+  readonly credential: string;
+  readonly agentId: string;
+}> {
+  const store = JSON.parse(
+    await readFile(join(fixture.stateDir, "credentials.json"), "utf8"),
+  ) as {
+    activeProfileId: string;
+    profiles: readonly {
+      id: string;
+      deploymentMode?: string;
+      projects: readonly unknown[];
+      activeProjectId: string | null;
+      credential: string;
+      agentId: string;
+    }[];
+  };
+  expect(store.profiles).toHaveLength(1);
+  return { activeProfileId: store.activeProfileId, ...store.profiles[0]! };
+}
+
+async function initPointer(
+  fixture: SoloFixture,
+  projectId: string,
+  mode: "solo" | "team",
+  extra: readonly string[] = [],
+): Promise<void> {
+  const result = await execute([
+    "project", "init", projectId, "--mode", mode,
+    "--dir", fixture.workDir,
+    ...extra,
+    "--json",
+  ]);
+  expect(result.exitCode, result.stderr).toBe(0);
+}
+
+async function readPointer(
+  fixture: SoloFixture,
+): Promise<{ version: number; bindings: Record<string, { projectId: string; name?: string }> }> {
+  const parsed = JSON.parse(await readFile(fixture.pointerFile, "utf8")) as Record<string, unknown>;
+  expect(Object.keys(parsed).sort()).toEqual(["bindings", "version"]);
+  expect(parsed["version"]).toBe(2);
+  return parsed as unknown as { version: number; bindings: Record<string, { projectId: string; name?: string }> };
+}
+
 interface HostCall {
   readonly id: number;
   readonly result?: unknown;
-  readonly error?: { readonly code?: string; readonly message?: string };
+  readonly error?: {
+    readonly code?: number;
+    readonly message?: string;
+    readonly data?: { readonly reason?: string };
+  };
 }
 
 /** Drives the shared MCP host with the solo credential and mapping files. */
@@ -161,9 +239,6 @@ async function callHostTool(
       ...fixture.env,
       PM_CONNECTION_FILE: join(fixture.stateDir, "credentials.json"),
     },
-    // The host reports a leftover machine-wide map as a deprecation notice, so
-    // the run must not observe the machine it is running on: the fixture's
-    // state directory is its home.
     homeDir: fixture.stateDir,
   });
   proxy.start();
@@ -202,93 +277,93 @@ async function callHostTool(
 }
 
 describe("solo deployment profile", () => {
-  it("starts, serves the Console session and writes its own host state", async () => {
+  it("starts with only an owner and no default project or binding", async () => {
     const fixture = await makeFixture();
     const started = await startSolo(fixture);
 
     const health = await fetch(`${started.url}/healthz`);
     expect(health.status).toBe(200);
-    expect((await health.json()) as { profile: string }).toMatchObject({
-      profile: "solo",
-    });
+    expect((await health.json()) as { profile: string }).toMatchObject({ profile: "solo" });
 
-    // The Console document issues the HttpOnly session cookie; the read-only
-    // session endpoint then reports that session unchanged.
-    const page = await fetch(started.url);
-    const cookie = page.headers.get("set-cookie") ?? "";
-    expect(cookie).toContain("pm_console_session=");
-    const session = await fetch(`${started.url}/v1/console-session`, {
-      headers: { cookie: cookie.split(";")[0] ?? "" },
-    });
-    expect(session.status).toBe(200);
-    const body = (await session.json()) as {
-      session: { kind: string };
-      projects: readonly { id: string }[];
-    };
+    const cookie = await openConsole(started.url);
+    const body = await readSession(started.url, cookie);
     expect(body.session.kind).toBe("console-session");
-    expect(body.projects[0]?.id).toBe(started.projectId);
+    expect(body.projects).toEqual([]);
 
-    // The credential file belongs to the solo profile and never leaks the
-    // secret into the profile id or the server url.
-    const credentialText = await readFile(
-      join(fixture.stateDir, "credentials.json"),
-      "utf8",
-    );
-    const credential = JSON.parse(credentialText) as {
-      activeProfileId: string;
-      profiles: readonly {
-        id: string;
-        serverUrl: string;
-        credential: string;
-        agentId: string;
-        projects: readonly { id: string }[];
-        activeProjectId: string;
-      }[];
-    };
-    expect(credential.activeProfileId).toBe("solo");
-    expect(credential.profiles).toHaveLength(1);
-    expect(credential.profiles[0]?.credential.startsWith("uat-")).toBe(true);
-    expect(credential.profiles[0]?.projects[0]?.id).toBe(started.projectId);
-    expect(credential.profiles[0]?.activeProjectId).toBe(started.projectId);
+    const profile = await readCredentialProfile(fixture);
+    expect(profile.activeProfileId).toBe("solo");
+    expect(profile.id).toBe("solo");
+    expect(profile.deploymentMode).toBe("solo");
+    expect(profile.credential.startsWith("uat-")).toBe(true);
+    expect(profile.projects).toEqual([]);
+    expect(profile.activeProjectId).toBeNull();
 
-    // The registration is the repository pointer in the call directory; the
-    // retired machine-wide map is not written at all.
-    const pointer = await readPointer(fixture);
-    expect(pointer.version).toBe(1);
-    expect(pointer.projectId).toBe(started.projectId);
-    expect(await exists(fixture.legacyMapFile)).toBe(false);
+    const state = JSON.parse(
+      await readFile(join(fixture.stateDir, "solo-state.json"), "utf8"),
+    ) as Record<string, unknown>;
+    expect(state).not.toHaveProperty("projectId");
+    expect(await exists(fixture.pointerFile)).toBe(false);
 
     await stopSolo(fixture);
   });
 
-  it("ignores a stray PM_WORKSPACE_FILE and still writes the pointer", async () => {
+  it("lets the owner create and switch between multiple projects without auto-selecting one", async () => {
     const fixture = await makeFixture();
-    // A team-profile map variable inherited from an older shell must not
-    // decide where the solo registration goes (project resolution).
-    fixture.env["PM_WORKSPACE_FILE"] = fixture.legacyMapFile;
-    const started = await startSolo(fixture);
+    const { url } = await startSolo(fixture);
+    const cookie = await openConsole(url);
+    const first = await createProject(url, cookie, "第一个项目", "solo-create-first");
+    const second = await createProject(url, cookie, "第二个项目", "solo-create-second");
+    expect(second).not.toBe(first);
 
-    const pointer = await readPointer(fixture);
-    expect(pointer.projectId).toBe(started.projectId);
-    expect(await exists(fixture.legacyMapFile)).toBe(false);
+    const body = await readSession(url, cookie);
+    expect(body.projects.map((project) => project.id).sort()).toEqual([first, second].sort());
+    expect(body.projects.map((project) => project.name).sort()).toEqual(["第一个项目", "第二个项目"].sort());
 
-    // The host resolves the very same directory through the pointer alone.
-    const answer = await callHostTool(fixture, "pm_get_project", {
+    // Creating projects does not silently choose one, write a repository
+    // binding, or revive the profile-level project list as routing state.
+    const profile = await readCredentialProfile(fixture);
+    expect(profile.projects).toEqual([]);
+    expect(profile.activeProjectId).toBeNull();
+    expect(await exists(fixture.pointerFile)).toBe(false);
+    const unbound = await callHostTool(fixture, "pm_get_project", {
       sourceDirectory: fixture.workDir,
     });
-    expect(answer.error).toBeUndefined();
-    expect(JSON.stringify(answer.result)).toContain(started.projectId);
+    expect(unbound.error?.data?.reason).toBe("PROJECT_NOT_BOUND");
+
+    await initPointer(fixture, second, "solo", ["--name", "二号"]);
+    const bound = await callHostTool(fixture, "pm_get_project", {
+      sourceDirectory: fixture.workDir,
+    });
+    expect(bound.error, JSON.stringify(bound)).toBeUndefined();
+    expect(JSON.stringify(bound.result)).toContain(second);
+    expect(JSON.stringify(bound.result)).not.toContain(first);
 
     await stopSolo(fixture);
   });
 
-  it("keeps the default project stable across a restart and reuses the credential", async () => {
+  it("reuses the solo credential across a restart without creating or selecting a project", async () => {
     const fixture = await makeFixture();
-    const first = await startSolo(fixture);
+    await startSolo(fixture);
     await stopSolo(fixture);
     const second = await startSolo(fixture);
-    expect(second.projectId).toBe(first.projectId);
     expect(second.credentialReused).toBe(true);
+    const cookie = await openConsole(second.url);
+    expect((await readSession(second.url, cookie)).projects).toEqual([]);
+    expect(await exists(fixture.pointerFile)).toBe(false);
+    await stopSolo(fixture);
+  });
+
+  it("keeps an owner's projects across a restart, still without selecting one", async () => {
+    const fixture = await makeFixture();
+    const firstStart = await startSolo(fixture);
+    const cookie = await openConsole(firstStart.url);
+    const created = await createProject(firstStart.url, cookie, "保留项目", "solo-restart-project");
+    await stopSolo(fixture);
+    const secondStart = await startSolo(fixture);
+    expect(secondStart.credentialReused).toBe(true);
+    const secondCookie = await openConsole(secondStart.url);
+    expect((await readSession(secondStart.url, secondCookie)).projects.map((project) => project.id)).toEqual([created]);
+    expect(await exists(fixture.pointerFile)).toBe(false);
     await stopSolo(fixture);
   });
 
@@ -322,25 +397,73 @@ describe("solo deployment profile", () => {
     await stopSolo(fixture);
   });
 
-  it("answers a host tool call that carries a registered source directory", async () => {
+  it("resolves only the current mode's binding and treats a missing binding as normal empty", async () => {
     const fixture = await makeFixture();
-    const started = await startSolo(fixture);
+    const { url } = await startSolo(fixture);
+    const cookie = await openConsole(url);
+
+    const missingDirectory = await callHostTool(fixture, "pm_get_project", {
+      sourceDirectory: join(fixture.stateDir, "not-registered"),
+    });
+    expect(missingDirectory.error?.data?.reason).toBe("PROJECT_NOT_BOUND");
+
+    const soloProject = await createProject(url, cookie, "Solo 项目", "solo-route-solo");
+    const teamProject = await createProject(url, cookie, "Team 形状的项目", "solo-route-team");
+
+    // A team-only binding must not be borrowed by the active solo mode.
+    await initPointer(fixture, teamProject, "team");
+    const wrongMode = await callHostTool(fixture, "pm_get_project", {
+      sourceDirectory: fixture.workDir,
+    });
+    expect(wrongMode.error?.data?.reason).toBe("PROJECT_NOT_BOUND");
+    expect(JSON.stringify(wrongMode)).not.toContain(teamProject);
+
+    // Both bindings can live in the same pointer; solo reads only its own.
+    await initPointer(fixture, soloProject, "solo");
+    expect(await readPointer(fixture)).toEqual({
+      version: 2,
+      bindings: {
+        solo: { projectId: soloProject },
+        team: { projectId: teamProject },
+      },
+    });
+    const answer = await callHostTool(fixture, "pm_get_project", {
+      sourceDirectory: fixture.workDir,
+    });
+    expect(answer.error, JSON.stringify(answer)).toBeUndefined();
+    const text = JSON.stringify(answer.result);
+    expect(text).toContain(soloProject);
+    expect(text).not.toContain(teamProject);
+
+    // A corrupt pointer is an error, not an empty state and not a fallback.
+    await mkdir(join(fixture.workDir, ".pm"), { recursive: true });
+    await writeFile(fixture.pointerFile, "{ not json", "utf8");
+    const broken = await callHostTool(fixture, "pm_get_project", {
+      sourceDirectory: fixture.workDir,
+    });
+    expect(broken.error?.data?.reason).toBe("PROJECT_POINTER_INVALID");
+
+    await stopSolo(fixture);
+  });
+
+  it("ignores a stray PM_WORKSPACE_FILE and an inherited team mode variable", async () => {
+    const fixture = await makeFixture();
+    fixture.env["PM_WORKSPACE_FILE"] = join(fixture.stateDir, "workspaces.json");
+    fixture.env["PM_DEPLOYMENT_MODE"] = "team";
+    const { url } = await startSolo(fixture);
+    const cookie = await openConsole(url);
+    const project = await createProject(url, cookie, "隔离项目", "solo-isolated-env");
+    const answerBefore = await callHostTool(fixture, "pm_get_project", {
+      sourceDirectory: fixture.workDir,
+    });
+    expect(answerBefore.error?.data?.reason).toBe("PROJECT_NOT_BOUND");
+    await initPointer(fixture, project, "solo");
     const answer = await callHostTool(fixture, "pm_get_project", {
       sourceDirectory: fixture.workDir,
     });
     expect(answer.error).toBeUndefined();
-    const text = JSON.stringify(answer.result);
-    expect(text).toContain(started.projectId);
-    await stopSolo(fixture);
-  });
-
-  it("fails closed with PROJECT_NOT_RESOLVED for an unregistered directory", async () => {
-    const fixture = await makeFixture();
-    await startSolo(fixture);
-    const answer = await callHostTool(fixture, "pm_get_project", {
-      sourceDirectory: join(fixture.stateDir, "not-registered"),
-    });
-    expect(JSON.stringify(answer.error)).toContain("PROJECT_NOT_RESOLVED");
+    expect(JSON.stringify(answer.result)).toContain(project);
+    expect(await exists(join(fixture.stateDir, "workspaces.json"))).toBe(false);
     await stopSolo(fixture);
   });
 });

@@ -9,11 +9,10 @@ import {
 } from "./credential-tokens.js";
 import {
   activeProfile,
-  activeProject,
+  deploymentModeForProfile,
   readCredentialFile,
   resolveCredentialFilePath,
   type CredentialProfile,
-  type CredentialProject,
 } from "./credential-file.js";
 
 /**
@@ -242,14 +241,37 @@ function readEnvConnection(
 
 export interface HostSession {
   readonly connection: HostConnection;
-  readonly project: CredentialProject | null;
+  /**
+   * Always null. A profile's activeProjectId is never current project context:
+   * project context is resolved per call from the working directory binding
+   * of the session's deployment mode.
+   */
+  readonly project: null;
+  /**
+   * Local deployment routing for this connection. The AI never supplies it:
+   * it comes from the selected profile, or from the host environment when no
+   * credential file exists. Missing profile metadata keeps team routing for
+   * older files; the reserved `solo` profile id maps to solo for upgrades.
+   */
+  readonly deploymentMode: "solo" | "team";
+}
+
+function readDeploymentMode(env: NodeJS.ProcessEnv): "solo" | "team" {
+  const raw = env["PM_DEPLOYMENT_MODE"];
+  if (raw === undefined) {
+    return "team";
+  }
+  if (raw !== "solo" && raw !== "team") {
+    throw invalid();
+  }
+  return raw;
 }
 
 /**
- * Reads the connection and its local project binding from the credential file
- * first and from the environment otherwise. The active profile must be
+ * Reads the connection and its local deployment routing from the credential
+ * file first and from the environment otherwise. The active profile must be
  * syntactically valid and, for user credentials, declare an agent; any
- * deviation fails closed. Environment-only sessions have no project binding.
+ * deviation fails closed. The profile's project list is not a routing fallback.
  */
 export function readHostSession(
   env: NodeJS.ProcessEnv,
@@ -266,10 +288,15 @@ export function readHostSession(
     const profile = activeProfile(fileRead.store);
     return {
       connection: connectionFromProfile(profile),
-      project: activeProject(profile),
+      project: null,
+      deploymentMode: deploymentModeForProfile(profile),
     };
   }
-  return { connection: readEnvConnection(env, readFile), project: null };
+  return {
+    connection: readEnvConnection(env, readFile),
+    project: null,
+    deploymentMode: readDeploymentMode(env),
+  };
 }
 
 export function readHostConnection(

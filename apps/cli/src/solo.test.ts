@@ -95,7 +95,10 @@ describe("pm solo project pointer (project resolution)", () => {
     expect(report.projectId).toBe("prj_solo");
     expect(report.filePath).toBe(join(directory, ".pm", "project.json"));
     const text = await readFile(report.filePath, "utf8");
-    expect(JSON.parse(text)).toEqual({ version: 1, projectId: "prj_solo" });
+    expect(JSON.parse(text)).toEqual({
+      version: 2,
+      bindings: { solo: { projectId: "prj_solo" } },
+    });
     expect(text).not.toContain("agentId");
   });
 

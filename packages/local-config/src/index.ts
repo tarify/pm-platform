@@ -32,6 +32,7 @@ export {
   MAX_PROJECT_NAME_LENGTH,
   activeProfile,
   activeProject,
+  deploymentModeForProfile,
   readCredentialFile,
   resolveCredentialFilePath,
   serializeCredentialStore,

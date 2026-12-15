@@ -55,7 +55,6 @@ const CLOSE_GRACE_MS = 10_000;
 export interface SoloState {
   readonly version: 1;
   readonly profile: "solo";
-  readonly projectId: string;
   readonly tenantId: string;
   readonly ownerId: string;
   readonly host: string;
@@ -74,8 +73,6 @@ export interface SoloState {
 export interface SoloRuntime {
   readonly application: PmApplication;
   readonly authenticator: SoloLoopbackAuthenticator;
-  readonly projectId: string;
-  readonly revision: number;
   readonly migration: MigrationResult;
   readonly server: Server;
   readonly url: string;
@@ -203,7 +200,7 @@ export async function createSoloRuntime(
     );
     const authenticator = new SoloLoopbackAuthenticator(base, config.owner);
     const application = new PmApplication({ storage });
-    const identityResult = await ensureSoloIdentity(storage, config);
+    await ensureSoloIdentity(storage, config);
     mark("identity");
 
     const api = createPmHttpServer({
@@ -372,7 +369,6 @@ export async function createSoloRuntime(
       const state: SoloState = {
         version: 1,
         profile: "solo",
-        projectId: identityResult.projectId,
         tenantId: config.tenantId,
         ownerId: config.ownerId,
         host: config.host,
@@ -408,8 +404,6 @@ export async function createSoloRuntime(
     return {
       application,
       authenticator,
-      projectId: identityResult.projectId,
-      revision: identityResult.revision,
       migration,
       server,
       url,

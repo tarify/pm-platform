@@ -22,6 +22,7 @@ import {
   MAX_PROJECT_BINDINGS,
   MAX_PROJECT_NAME_LENGTH,
   activeProfile,
+  deploymentModeForProfile,
   isValidAgentId,
   isValidProfileId,
   isValidProjectId,
@@ -89,6 +90,8 @@ export function readRegistrationState(value: unknown): RegistrationState | null 
 interface DraftProfile {
   id: string;
   label: string;
+  /** Machine-side deployment routing; omitted means team. */
+  deploymentMode?: "solo" | "team";
   serverUrl: string;
   credential: string;
   agentId: string | null;
@@ -218,6 +221,11 @@ function toDraft(raw: Record<string, unknown>): DraftStore {
         projects.some((project) => project.id === record["activeProjectId"])
           ? record["activeProjectId"]
           : null;
+      const deploymentMode =
+        record["deploymentMode"] === "solo" ||
+        record["deploymentMode"] === "team"
+          ? record["deploymentMode"]
+          : undefined;
       const agents: RosterEntry[] = [];
       const agentsRaw = record["agents"];
       if (Array.isArray(agentsRaw)) {
@@ -242,6 +250,7 @@ function toDraft(raw: Record<string, unknown>): DraftStore {
       profiles.push({
         id,
         label,
+        ...(deploymentMode === undefined ? {} : { deploymentMode }),
         serverUrl,
         credential,
         agentId,
@@ -449,6 +458,9 @@ export async function mutateCredentialStore(
           ...profile.registration === null
             ? {}
             : { registration: profile.registration },
+          ...(profile.deploymentMode === undefined
+            ? {}
+            : { deploymentMode: profile.deploymentMode }),
           ...profile.agentId === null ? {} : { agentId: profile.agentId },
           ...profile.agents.length === 0
             ? {}
@@ -607,6 +619,7 @@ export async function removeProfile(
 export async function activateProfile(
   env: NodeJS.ProcessEnv,
   profileIdValue: unknown,
+  expectedMode?: "solo" | "team",
 ): Promise<string> {
   const profileId = typeof profileIdValue === "string" ? profileIdValue : "";
   if (!isValidProfileId(profileId)) {
@@ -618,116 +631,21 @@ export async function activateProfile(
     if (profile === undefined) {
       throw new SettingsConfigError("凭据不存在。");
     }
+    if (expectedMode !== undefined) {
+      if (expectedMode !== "solo" && expectedMode !== "team") {
+        throw new SettingsConfigError("部署模式只能是 solo 或 team。");
+      }
+      const profileMode = deploymentModeForProfile(profile);
+      if (profileMode !== expectedMode) {
+        throw new SettingsConfigError(
+          `连接「${profile.label}」属于 ${profileMode} 模式，不能用于 ${expectedMode} 模式；模式和连接必须在同一次选择中匹配。`,
+        );
+      }
+    }
     draft.activeProfileId = profileId;
     label = profile.label;
   });
   return label;
-}
-
-function normalizeProjectId(value: unknown): string {
-  if (!isValidProjectId(value)) {
-    throw new SettingsConfigError("项目 id 形态非法。");
-  }
-  return value;
-}
-
-function normalizeProjectName(value: unknown): string {
-  if (
-    typeof value !== "string" ||
-    value.trim().length === 0 ||
-    value.trim() !== value ||
-    value.length > MAX_PROJECT_NAME_LENGTH
-  ) {
-    throw new SettingsConfigError(
-      `项目名称需为 1-${String(MAX_PROJECT_NAME_LENGTH)} 个字符且不能含首尾空白。`,
-    );
-  }
-  return value;
-}
-
-function activeDraftProfile(draft: {
-  activeProfileId: string | null;
-  profiles: DraftProfile[];
-}): DraftProfile {
-  const profile = draft.profiles.find(
-    (entry) => entry.id === draft.activeProfileId,
-  );
-  if (profile === undefined) {
-    throw new SettingsConfigError("没有生效的凭据配置。");
-  }
-  return profile;
-}
-
-export async function addProjectBinding(
-  env: NodeJS.ProcessEnv,
-  input: { readonly projectId: unknown; readonly name: unknown },
-): Promise<CredentialProject> {
-  const projectId = normalizeProjectId(input.projectId);
-  const name = normalizeProjectName(input.name);
-  await mutateCredentialStore(env, (draft) => {
-    const profile = activeDraftProfile(draft);
-    const existing = profile.projects.find(
-      (project) => project.id === projectId,
-    );
-    if (existing !== undefined) {
-      existing.name = name;
-    } else {
-      if (profile.projects.length >= MAX_PROJECT_BINDINGS) {
-        throw new SettingsConfigError(
-          `每个凭据最多绑定 ${String(MAX_PROJECT_BINDINGS)} 个项目。`,
-        );
-      }
-      profile.projects.push({ id: projectId, name });
-    }
-    profile.activeProjectId ??= projectId;
-  });
-  return { id: projectId, name };
-}
-
-export async function useProjectBinding(
-  env: NodeJS.ProcessEnv,
-  projectIdValue: unknown,
-): Promise<CredentialProject> {
-  const projectId = normalizeProjectId(projectIdValue);
-  let selected: CredentialProject | null = null;
-  await mutateCredentialStore(env, (draft) => {
-    const profile = activeDraftProfile(draft);
-    const project = profile.projects.find(
-      (candidate) => candidate.id === projectId,
-    );
-    if (project === undefined) {
-      throw new SettingsConfigError("项目尚未绑定到当前凭据。");
-    }
-    profile.activeProjectId = project.id;
-    selected = project;
-  });
-  if (selected === null) {
-    throw new SettingsConfigError("项目切换失败。");
-  }
-  return selected;
-}
-
-export async function removeProjectBinding(
-  env: NodeJS.ProcessEnv,
-  projectIdValue: unknown,
-): Promise<string> {
-  const projectId = normalizeProjectId(projectIdValue);
-  let removedName = projectId;
-  await mutateCredentialStore(env, (draft) => {
-    const profile = activeDraftProfile(draft);
-    const index = profile.projects.findIndex(
-      (project) => project.id === projectId,
-    );
-    if (index === -1) {
-      throw new SettingsConfigError("项目尚未绑定到当前凭据。");
-    }
-    const [removed] = profile.projects.splice(index, 1);
-    removedName = removed?.name ?? projectId;
-    if (profile.activeProjectId === projectId) {
-      profile.activeProjectId = profile.projects[0]?.id ?? null;
-    }
-  });
-  return removedName;
 }
 
 export async function mutateActiveRoster(

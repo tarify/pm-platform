@@ -55,6 +55,11 @@ export interface CredentialProject {
 export interface CredentialProfile {
   readonly id: string;
   readonly label: string;
+  /**
+   * Machine-side deployment routing for this connection. Absent means the
+   * historical team profile. It is not a credential or a server trust input.
+   */
+  readonly deploymentMode?: "solo" | "team";
   readonly serverUrl: string;
   readonly credential: string;
   readonly agentId: string | null;
@@ -68,6 +73,17 @@ export interface CredentialStore {
   readonly activeProfileId: string;
   readonly profiles: readonly CredentialProfile[];
   readonly raw: Record<string, unknown>;
+}
+
+/**
+ * The local deployment route of one credential profile. `deploymentMode` is
+ * the explicit route; a legacy file without it keeps its historical id-based
+ * reading (`solo` is the reserved local profile id, every other id is team).
+ */
+export function deploymentModeForProfile(
+  profile: Pick<CredentialProfile, "id" | "deploymentMode">,
+): "solo" | "team" {
+  return profile.deploymentMode ?? (profile.id === "solo" ? "solo" : "team");
 }
 
 export type CredentialFileRead =
@@ -218,6 +234,15 @@ function readProfiles(
     if (serverUrl === null) {
       return invalidProfile(index, "的 serverUrl 不是合法的 http(s) origin");
     }
+    const rawDeploymentMode = entry["deploymentMode"];
+    if (
+      rawDeploymentMode !== undefined &&
+      rawDeploymentMode !== "solo" &&
+      rawDeploymentMode !== "team"
+    ) {
+      return invalidProfile(index, "的 deploymentMode 只能是 solo 或 team");
+    }
+    const deploymentMode = rawDeploymentMode;
     const credential = entry["credential"];
     if (typeof credential !== "string") {
       return invalidProfile(index, "缺少 credential");
@@ -231,6 +256,7 @@ function readProfiles(
       profiles.push({
         id,
         label,
+        ...(deploymentMode === undefined ? {} : { deploymentMode }),
         serverUrl,
         credential,
         agentId: null,
@@ -292,6 +318,7 @@ function readProfiles(
     profiles.push({
       id,
       label,
+      ...(deploymentMode === undefined ? {} : { deploymentMode }),
       serverUrl,
       credential,
       agentId,

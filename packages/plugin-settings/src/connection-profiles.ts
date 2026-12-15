@@ -37,8 +37,10 @@ import {
   mutateCredentialStore,
   readRegistrationState,
   readStoreState,
+  activateProfile,
   type RegistrationState,
 } from "./credential-store.js";
+import { deploymentModeForProfile } from "@pm-platform/mcp-host";
 
 /** Host label of the approved-origin file next to the credential file. */
 export const CONNECTIONS_FILE_NAME = "connections.json";
@@ -362,6 +364,8 @@ export interface ConnectionView {
   readonly credentialId: string;
   /** True when this profile is the store's active profile. */
   readonly active: boolean;
+  /** Local deployment route selected together with this connection. */
+  readonly deploymentMode: "solo" | "team";
   /** True when the credential file came from `PM_CONNECTION_FILE`. */
   readonly fromFile: boolean;
   readonly projectIds: readonly string[];
@@ -458,6 +462,22 @@ export function listConnections(env: NodeJS.ProcessEnv): ConnectionView[] {
     }
     const parsed =
       credential.length === 0 ? null : parseCredential(credential);
+    const rawDeploymentMode = record["deploymentMode"];
+    if (
+      rawDeploymentMode !== undefined &&
+      rawDeploymentMode !== "solo" &&
+      rawDeploymentMode !== "team"
+    ) {
+      throw new SettingsConfigError(
+        `凭据文件中的 profile ${id} 的 deploymentMode 只能是 solo 或 team。`,
+      );
+    }
+    const deploymentMode = deploymentModeForProfile({
+      id,
+      ...(rawDeploymentMode === undefined
+        ? {}
+        : { deploymentMode: rawDeploymentMode }),
+    });
     const projects = Array.isArray(record["projects"])
       ? record["projects"]
           .map((project) =>
@@ -476,6 +496,7 @@ export function listConnections(env: NodeJS.ProcessEnv): ConnectionView[] {
       mode: parsed?.mode ?? "user-credential",
       credentialId: parsed?.credentialId ?? "",
       active: id === store.activeProfileId,
+      deploymentMode,
       fromFile: state.source === "environment",
       projectIds: projects,
       registration:
@@ -488,6 +509,51 @@ export function listConnections(env: NodeJS.ProcessEnv): ConnectionView[] {
     });
   }
   return connections;
+}
+
+export interface SelectConnectionInput {
+  /** Profile id or unique label. */
+  readonly name: unknown;
+  /**
+   * When given, the selected connection must belong to this deployment mode.
+   * The mode is not stored separately: activating the matching profile is the
+   * single atomic operation that selects both the route and its connection.
+   */
+  readonly deploymentMode?: "solo" | "team";
+}
+
+/**
+ * Selects one connection for the current user session. The connection's
+ * persisted deployment mode becomes the local route in the same locked write;
+ * a mismatched requested mode is rejected and leaves the active profile alone.
+ */
+export async function selectConnection(
+  env: NodeJS.ProcessEnv,
+  input: SelectConnectionInput,
+): Promise<ConnectionView> {
+  const connection = findConnection(env, input.name);
+  if (connection === null) {
+    throw new SettingsConfigError(
+      "连接不存在；使用 pm connection list 查看已登记的连接。",
+    );
+  }
+  const requested = input.deploymentMode ?? connection.deploymentMode;
+  if (requested !== "solo" && requested !== "team") {
+    throw new SettingsConfigError("部署模式只能是 solo 或 team。");
+  }
+  if (connection.deploymentMode !== requested) {
+    throw new SettingsConfigError(
+      `连接「${connection.label}」属于 ${connection.deploymentMode} 模式，不能用于 ${requested} 模式；模式和连接必须在同一次选择中匹配。`,
+    );
+  }
+  await activateProfile(env, connection.profileId, requested);
+  const selected = listConnections(env).find(
+    (entry) => entry.profileId === connection.profileId,
+  );
+  if (selected === undefined) {
+    throw new SettingsConfigError("切换后未能读回所选连接。");
+  }
+  return selected;
 }
 
 /** Resolves one connection by `--name` (profile id) or its exact label. */
@@ -681,6 +747,8 @@ export interface UpsertConnectionCredentialInput {
   readonly projectName: string | null;
   /** Whether the store-level `activeProfileId` should follow this profile. */
   readonly makeActive: boolean;
+  /** Machine-side routing context for this connection; omitted means team. */
+  readonly deploymentMode?: "solo" | "team";
 }
 
 /**
@@ -755,6 +823,9 @@ export async function upsertConnectionCredential(
     profile.serverUrl = serverUrl;
     profile.credential = input.credential;
     profile.agentId = input.agentId;
+    if (input.deploymentMode !== undefined) {
+      profile.deploymentMode = input.deploymentMode;
+    }
     // The profile now holds the credential the registration was created for.
     profile.registration = null;
     profile.agents = [{ id: input.agentId, label: input.agentLabel ?? input.agentId }];

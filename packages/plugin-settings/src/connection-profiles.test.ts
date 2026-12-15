@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   type ServerUrlRejectedError,
+  activateProfile,
   addProfile,
   allowedOriginsOf,
   approveOrigin,
@@ -14,6 +15,7 @@ import {
   readStoreState,
   registerConnection,
   removeConnection,
+  selectConnection,
   summaries,
   upsertConnectionCredential,
   validateServerOrigin,
@@ -305,5 +307,105 @@ describe("upsertConnectionCredential", () => {
       }),
     ).rejects.toThrow("凭据形态非法");
     expect(listConnections(env)).toEqual([]);
+  });
+});
+
+describe("deployment mode routing", () => {
+  const TEAM_TOKEN = `uat-team_${"t".repeat(40)}`;
+  const SOLO_TOKEN = `uat-solo_${"s".repeat(40)}`;
+
+  async function seedBoth(activeProfileId = "team-profile"): Promise<void> {
+    await seedCredentialFile(
+      [
+        {
+          id: "team-profile",
+          label: "团队连接",
+          serverUrl: "https://pm.example.com",
+          credential: TEAM_TOKEN,
+          agentId: "agent-team",
+          deploymentMode: "team",
+          projects: [],
+        },
+        {
+          id: "solo-profile",
+          label: "单人连接",
+          serverUrl: "http://127.0.0.1:3100",
+          credential: SOLO_TOKEN,
+          agentId: "agent-solo",
+          deploymentMode: "solo",
+          projects: [],
+        },
+      ],
+      activeProfileId,
+    );
+  }
+
+  it("derives the route from the profile and keeps legacy files readable", async () => {
+    await seedCredentialFile(
+      [
+        {
+          id: "older-profile",
+          label: "旧团队连接",
+          serverUrl: "https://pm.example.com",
+          credential: TEAM_TOKEN,
+          agentId: "agent-team",
+        },
+        {
+          id: "solo",
+          label: "旧单人连接",
+          serverUrl: "http://127.0.0.1:3100",
+          credential: SOLO_TOKEN,
+          agentId: "agent-solo",
+        },
+      ],
+      "older-profile",
+    );
+    expect(listConnections(env).map((connection) => connection.deploymentMode)).toEqual([
+      "team",
+      "solo",
+    ]);
+  });
+
+  it("selects mode and its matching connection in one locked operation", async () => {
+    await seedBoth();
+    const selected = await selectConnection(env, {
+      name: "solo-profile",
+      deploymentMode: "solo",
+    });
+    expect(selected.profileId).toBe("solo-profile");
+    expect(selected.deploymentMode).toBe("solo");
+    expect(selected.active).toBe(true);
+    expect((await rawFile())["activeProfileId"]).toBe("solo-profile");
+    // The other connection is not deleted and keeps its own mode.
+    const other = listConnections(env).find((connection) => connection.profileId === "team-profile");
+    expect(other?.deploymentMode).toBe("team");
+    expect(other?.active).toBe(false);
+
+    // Omitting the mode uses the selected connection's own mode.
+    const back = await selectConnection(env, { name: "team-profile" });
+    expect(back.active).toBe(true);
+    expect((await rawFile())["activeProfileId"]).toBe("team-profile");
+  });
+
+  it("rejects a mode/connection mismatch without changing the active route", async () => {
+    await seedBoth();
+    await expect(
+      selectConnection(env, { name: "team-profile", deploymentMode: "solo" }),
+    ).rejects.toThrow("模式和连接必须在同一次选择中匹配");
+    await expect(
+      activateProfile(env, "team-profile", "solo"),
+    ).rejects.toThrow("模式和连接必须在同一次选择中匹配");
+    expect((await rawFile())["activeProfileId"]).toBe("team-profile");
+    const team = listConnections(env).find((connection) => connection.profileId === "team-profile");
+    expect(team?.active).toBe(true);
+  });
+
+  it("rejects an unknown connection or an invalid requested mode", async () => {
+    await seedBoth();
+    await expect(selectConnection(env, { name: "absent" })).rejects.toThrow("连接不存在");
+    await expect(
+      selectConnection(env, { name: "team-profile", deploymentMode: "other" as "team" }),
+    ).rejects.toThrow("部署模式只能是 solo 或 team");
+    expect((await rawFile())["activeProfileId"]).toBe("team-profile");
   });
 });

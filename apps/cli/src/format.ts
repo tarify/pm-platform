@@ -26,7 +26,7 @@ export function formatConnectionList(
           }`
         : "未建立凭据（请执行 pm auth login）";
     lines.push(
-      `  ${connection.active ? "*" : "-"} ${connection.name}  ${connection.label}  ${connection.serverUrl}  ${credential}`,
+      `  ${connection.active ? "*" : "-"} ${connection.name}  ${connection.label}  [${connection.deploymentMode}]  ${connection.serverUrl}  ${credential}`,
     );
   }
   lines.push("凭据只由 pm auth login 建立，且不在终端回显。");

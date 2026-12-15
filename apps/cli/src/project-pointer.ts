@@ -19,18 +19,19 @@ import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { atomicWriteJson, readConfigSnapshot } from "@pm-platform/local-config";
 import {
-  findProjectPointer as findPointerUpward,
   findGitRoot,
-  readProjectPointer as readPointerId,
+  parseProjectPointerValue,
+  resolveProjectForMode,
   samePath,
 } from "@pm-platform/local-workspaces";
+import type { ProjectDeploymentMode } from "@pm-platform/local-workspaces";
 import { CLI_EXIT } from "./contract.js";
 import type { CliExitCode } from "./contract.js";
 
 /** Directory holding the pointer, relative to the project root. */
 export const PROJECT_POINTER_DIR = ".pm";
 export const PROJECT_POINTER_FILE = "project.json";
-export const PROJECT_POINTER_VERSION = 1;
+export const PROJECT_POINTER_VERSION = 2;
 
 const PROJECT_ID_PATTERN = /^[A-Za-z0-9_-]{1,200}$/u;
 const MAX_PROJECT_NAME_LENGTH = 80;
@@ -50,9 +51,11 @@ export class ProjectPointerError extends Error {
 
 /** The pointer document exactly as it is written. */
 export interface ProjectPointerDocument {
-  readonly version: number;
-  readonly projectId: string;
-  readonly name?: string;
+  readonly version: 2;
+  readonly bindings: {
+    readonly solo?: { readonly projectId: string; readonly name?: string };
+    readonly team?: { readonly projectId: string; readonly name?: string };
+  };
 }
 
 /** How a pointer was read. */
@@ -62,6 +65,8 @@ export type ProjectPointerRead =
   | {
       readonly kind: "ready";
       readonly document: ProjectPointerDocument;
+      /** True when the file was the legacy version-1 single binding. */
+      readonly legacy: boolean;
       /** Field names the schema does not define (e.g. a smuggled `agentId`). */
       readonly ignoredFields: readonly string[];
     };
@@ -105,44 +110,36 @@ export function parseProjectPointer(text: string): ProjectPointerRead {
   } catch {
     return { kind: "invalid", problem: "不是合法 JSON" };
   }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return { kind: "invalid", problem: "顶层必须是 JSON 对象" };
+  const read = parseProjectPointerValue(parsed, "");
+  if (read.kind === "unusable") {
+    return { kind: "invalid", problem: read.problem };
   }
-  const record = parsed as Record<string, unknown>;
-  if (record["version"] !== PROJECT_POINTER_VERSION) {
-    return {
-      kind: "invalid",
-      problem: `version 必须为 ${String(PROJECT_POINTER_VERSION)}`,
-    };
+  if (read.kind !== "present") {
+    return { kind: "invalid", problem: "缺少 projectId" };
   }
-  const projectId = record["projectId"];
-  if (typeof projectId !== "string" || !PROJECT_ID_PATTERN.test(projectId)) {
-    return { kind: "invalid", problem: "projectId 形态非法" };
-  }
-  const name = record["name"];
-  if (name !== undefined) {
-    if (
-      typeof name !== "string" ||
-      name.trim().length === 0 ||
-      name.trim() !== name ||
-      name.length > MAX_PROJECT_NAME_LENGTH ||
-      /[\u0000-\u001f\u007f]/u.test(name)
-    ) {
-      return {
-        kind: "invalid",
-        problem: `name 必须为 1-${String(MAX_PROJECT_NAME_LENGTH)} 个字符且无控制字符`,
+  const bindings: {
+    solo?: { projectId: string; name?: string };
+    team?: { projectId: string; name?: string };
+  } = {};
+  for (const mode of ["solo", "team"] as const) {
+    const binding = read.bindings[mode];
+    if (binding !== undefined) {
+      bindings[mode] = {
+        projectId: binding.projectId,
+        ...(binding.name === null ? {} : { name: binding.name }),
       };
     }
   }
-  const ignoredFields = Object.keys(record).filter(
-    (key) => key !== "version" && key !== "projectId" && key !== "name",
-  );
+  const record = parsed as Record<string, unknown>;
+  const allowed =
+    read.version === 1
+      ? new Set(["version", "projectId", "name"])
+      : new Set(["version", "bindings"]);
+  const ignoredFields = Object.keys(record).filter((key) => !allowed.has(key));
   return {
     kind: "ready",
-    document:
-      typeof name === "string"
-        ? { version: PROJECT_POINTER_VERSION, projectId, name }
-        : { version: PROJECT_POINTER_VERSION, projectId },
+    document: { version: PROJECT_POINTER_VERSION, bindings },
+    legacy: read.version === 1,
     ignoredFields,
   };
 }
@@ -180,6 +177,8 @@ export function serializeProjectPointer(
 export interface InitProjectPointerOptions {
   readonly directory: string;
   readonly projectId: string;
+  /** Binding slot to write; omitted keeps the historical team default. */
+  readonly mode?: ProjectDeploymentMode;
   readonly name: string | null;
   readonly force: boolean;
 }
@@ -206,10 +205,18 @@ export interface InitProjectPointerResult {
 export async function initProjectPointer(
   options: InitProjectPointerOptions,
 ): Promise<InitProjectPointerResult> {
+  const mode: ProjectDeploymentMode = options.mode ?? "team";
   if (!PROJECT_ID_PATTERN.test(options.projectId)) {
     throw new ProjectPointerError(
       "PROJECT_ID_INVALID",
       "projectId 形态非法：需为 1-200 个字母、数字、下划线或连字符。",
+      CLI_EXIT.usage,
+    );
+  }
+  if (mode !== "solo" && mode !== "team") {
+    throw new ProjectPointerError(
+      "PROJECT_MODE_INVALID",
+      "必须指定 --mode solo 或 --mode team。",
       CLI_EXIT.usage,
     );
   }
@@ -229,19 +236,22 @@ export async function initProjectPointer(
   }
   const root = resolveProjectRoot(options.directory);
   const path = projectPointerPath(root);
-  const document: ProjectPointerDocument =
-    name === null
-      ? { version: PROJECT_POINTER_VERSION, projectId: options.projectId }
-      : { version: PROJECT_POINTER_VERSION, projectId: options.projectId, name };
+  const binding = name === null
+    ? { projectId: options.projectId }
+    : { projectId: options.projectId, name };
 
   let replaced: string | null = null;
   let unchanged = false;
   const current = readProjectPointer(root);
+  const bindings: {
+    solo?: { readonly projectId: string; readonly name?: string };
+    team?: { readonly projectId: string; readonly name?: string };
+  } = current.kind === "ready" && !current.legacy
+    ? { ...current.document.bindings }
+    : {};
   if (current.kind === "missing") {
-    await atomicWriteJson(path, document as unknown as Record<string, unknown>);
-    return { root, path, document, unchanged: false, replaced: null };
-  }
-  if (current.kind === "invalid") {
+    // fall through to the single atomic write below
+  } else if (current.kind === "invalid") {
     if (!options.force) {
       throw new ProjectPointerError(
         "PROJECT_POINTER_INVALID",
@@ -250,16 +260,17 @@ export async function initProjectPointer(
       );
     }
   } else {
-    const existing = current.document;
-    if (existing.projectId !== options.projectId) {
+    const existing = current.document.bindings[mode];
+    if (existing !== undefined && existing.projectId !== options.projectId) {
       if (!options.force) {
         throw new ProjectPointerError(
           "PROJECT_POINTER_CONFLICT",
-          `该目录已绑定到项目 ${existing.projectId}（${path}）；未覆盖。确认要改绑请加 --force。`,
+          `该目录的 ${mode} 模式已绑定到项目 ${existing.projectId}（${path}）；未覆盖。确认要改绑请加 --force。`,
           CLI_EXIT.config,
         );
       }
       replaced = existing.projectId;
+      delete bindings[mode];
     } else if (current.ignoredFields.length > 0) {
       // A committed pointer must not carry agent bindings or anything else the
       // schema does not define; rewriting it is how a smuggled field is cleaned.
@@ -270,12 +281,20 @@ export async function initProjectPointer(
           CLI_EXIT.config,
         );
       }
+    } else if (current.legacy || current.ignoredFields.length > 0) {
+      unchanged = false;
     } else if (
-      serializeProjectPointer(existing) === serializeProjectPointer(document)
+      serializeProjectPointer(current.document) ===
+      serializeProjectPointer({ version: PROJECT_POINTER_VERSION, bindings: { ...bindings, [mode]: binding } })
     ) {
       unchanged = true;
     }
   }
+  bindings[mode] = binding;
+  const document: ProjectPointerDocument = {
+    version: PROJECT_POINTER_VERSION,
+    bindings,
+  };
   if (!unchanged) {
     await atomicWriteJson(path, document as unknown as Record<string, unknown>);
   }
@@ -285,20 +304,64 @@ export async function initProjectPointer(
 export interface ClearProjectPointerResult {
   readonly root: string;
   readonly path: string;
+  /** True when a binding (or, for a whole clear, the file) was removed. */
   readonly removed: boolean;
 }
 
-/** Removes `.pm/project.json` from the resolved root. */
+/**
+ * Removes `.pm/project.json` from the resolved root, or only one mode's
+ * binding when `mode` is given. Clearing one mode never removes the other
+ * mode's binding. A legacy v1 pointer is treated as a binding for both modes
+ * and is rewritten as v2 when only one is cleared.
+ */
 export async function clearProjectPointer(
   directory: string,
+  mode?: ProjectDeploymentMode,
 ): Promise<ClearProjectPointerResult> {
   const root = resolveProjectRoot(directory);
   const path = projectPointerPath(root);
-  const existed = existsSync(path);
-  if (existed) {
-    await rm(path, { force: true });
+  if (mode === undefined) {
+    const existed = existsSync(path);
+    if (existed) {
+      await rm(path, { force: true });
+    }
+    return { root, path, removed: existed };
   }
-  return { root, path, removed: existed };
+  if (mode !== "solo" && mode !== "team") {
+    throw new ProjectPointerError(
+      "PROJECT_MODE_INVALID",
+      "必须指定 --mode solo 或 --mode team。",
+      CLI_EXIT.usage,
+    );
+  }
+  const current = readProjectPointer(root);
+  if (current.kind === "missing") {
+    return { root, path, removed: false };
+  }
+  if (current.kind === "invalid") {
+    throw new ProjectPointerError(
+      "PROJECT_POINTER_INVALID",
+      `现有项目指针无法解析（${current.problem}）：${path}。请修复该文件，或使用 pm project clear（不带 --mode）清除整个指针。`,
+      CLI_EXIT.config,
+    );
+  }
+  if (current.document.bindings[mode] === undefined) {
+    return { root, path, removed: false };
+  }
+  const bindings: {
+    solo?: { readonly projectId: string; readonly name?: string };
+    team?: { readonly projectId: string; readonly name?: string };
+  } = { ...current.document.bindings };
+  delete bindings[mode];
+  if (bindings.solo === undefined && bindings.team === undefined) {
+    await rm(path, { force: true });
+  } else {
+    await atomicWriteJson(path, {
+      version: PROJECT_POINTER_VERSION,
+      bindings,
+    });
+  }
+  return { root, path, removed: true };
 }
 
 /** What the resolve report says about one directory. */
@@ -306,10 +369,14 @@ export interface ResolvedProjectPointer {
   readonly requested: string;
   /** The Git root (or the directory itself) that owns the pointer. */
   readonly root: string;
-  /** Pointer found in the root itself, if any. */
+  /** Binding for the requested mode in the root itself, if any. */
   readonly own: string | null;
-  /** Nearest pointer at or above the requested directory, if any. */
-  readonly nearest: { readonly directory: string; readonly projectId: string } | null;
+  /** Nearest binding for the requested mode at or above the directory. */
+  readonly nearest: {
+    readonly directory: string;
+    readonly projectId: string;
+    readonly name: string | null;
+  } | null;
 }
 
 /**
@@ -319,11 +386,22 @@ export interface ResolvedProjectPointer {
  */
 export async function resolveProjectForDirectory(
   start: string,
+  mode: ProjectDeploymentMode = "team",
 ): Promise<ResolvedProjectPointer> {
   const requested = resolve(start);
   const root = resolveProjectRoot(requested);
-  const own = await readPointerId(root);
-  const upward = await findPointerUpward(requested);
+  const ownRead = readProjectPointer(root);
+  if (ownRead.kind === "invalid") {
+    throw new ProjectPointerError(
+      "PROJECT_POINTER_INVALID",
+      `现有项目指针无法解析（${ownRead.problem}）：${projectPointerPath(root)}`,
+      CLI_EXIT.config,
+    );
+  }
+  const own = ownRead.kind === "ready"
+    ? (ownRead.document.bindings[mode]?.projectId ?? null)
+    : null;
+  const upward = await resolveProjectForMode(requested, mode);
   return {
     requested,
     root,
@@ -334,6 +412,7 @@ export async function resolveProjectForDirectory(
         : {
             directory: upward.directory,
             projectId: upward.projectId,
+            name: upward.name,
           },
   };
 }

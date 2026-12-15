@@ -36,13 +36,15 @@
 ## 3. 单人模式
 
 ```powershell
-pm solo start     # 启动嵌入式 PostgreSQL 与回环服务，必要时写项目指针
+pm solo start     # 启动嵌入式 PostgreSQL 与回环服务；只初始化 owner，不创建项目或项目指针
 pm solo status    # 运行状态与端口
 pm solo open      # 打开控制台
 pm solo stop      # 停止，保留数据
 ```
 
 单人模式不要求登录：回环来源、无 Authorization、`/v1` 前缀与 `X-PM-Console: 1` 四条件缺一不可；`/mcp` 仍然需要真实凭据。
+
+首次启动的 Solo 只有一个 owner 身份，`/v1/console-session` 的项目列表为空（界面显示“未选择项目”），不会自动创建或选中项目，也不会写 `.pm/project.json`。拥有者在 Console 创建项目后，显式执行 `pm project init <projectId> --mode solo` 把仓库绑定到该项目；`pm connection use --name <id> --mode <solo|team>` 在当前宿主寻址的凭据文件内同时选择匹配的模式与连接。团队与 Solo 的数据、凭据、端口各自独立，同名字符串不是同一条记录；旧 v1 指针与既有项目保留，不自动迁移或删除。两份凭据文件互不覆盖：切换部署目标时还需让宿主使用目标模式的凭据文件（Solo 或团队的启动环境）。
 
 ## 4. 备份与恢复
 

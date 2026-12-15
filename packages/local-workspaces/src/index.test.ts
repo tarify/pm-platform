@@ -17,6 +17,7 @@ import {
   parseWorkspaceStore,
   readProjectPointer,
   readProjectPointerState,
+  resolveProjectForMode,
   readWorkspaceStore,
   removeBinding,
   resolveProjectForDirectory,
@@ -153,23 +154,35 @@ describe("deprecated mapping file detection (project resolution)", () => {
   });
 });
 
-describe("ensureProjectPointer (pm project init / pm solo start)", () => {
-  it("writes the two-field pointer and reports it as written", async () => {
+describe("ensureProjectPointer (pm project init)", () => {
+  it("writes a version-2 mode binding and reports it as written", async () => {
     const repository = join(root, "repo");
-    const result = await ensureProjectPointer(repository, "prj_new");
+    const result = await ensureProjectPointer(repository, "prj_new", {
+      mode: "solo",
+      name: "Solo project",
+    });
     expect(result.outcome).toBe("written");
     expect(result.projectId).toBe("prj_new");
     const text = await readFile(join(repository, ".pm", "project.json"), "utf8");
-    expect(JSON.parse(text)).toEqual({ version: 1, projectId: "prj_new" });
+    expect(JSON.parse(text)).toEqual({
+      version: 2,
+      bindings: { solo: { projectId: "prj_new", name: "Solo project" } },
+    });
     expect(text).not.toContain("agentId");
     expect(text).not.toContain("configVersion");
   });
 
   it("reuses an identical pointer without touching the file", async () => {
     const repository = join(root, "repo");
-    await ensureProjectPointer(repository, "prj_same");
+    await ensureProjectPointer(repository, "prj_same", {
+      mode: "team",
+      name: null,
+    });
     const before = await readFile(join(repository, ".pm", "project.json"), "utf8");
-    const second = await ensureProjectPointer(repository, "prj_same");
+    const second = await ensureProjectPointer(repository, "prj_same", {
+      mode: "team",
+      name: null,
+    });
     expect(second.outcome).toBe("unchanged");
     expect(await readFile(join(repository, ".pm", "project.json"), "utf8")).toBe(
       before,
@@ -178,9 +191,15 @@ describe("ensureProjectPointer (pm project init / pm solo start)", () => {
 
   it("reports a conflict and never overwrites another project", async () => {
     const repository = join(root, "repo");
-    await ensureProjectPointer(repository, "prj_first");
+    await ensureProjectPointer(repository, "prj_first", {
+      mode: "team",
+      name: null,
+    });
     const before = await readFile(join(repository, ".pm", "project.json"), "utf8");
-    const second = await ensureProjectPointer(repository, "prj_second");
+    const second = await ensureProjectPointer(repository, "prj_second", {
+      mode: "team",
+      name: null,
+    });
     expect(second.outcome).toBe("conflict");
     expect(second.projectId).toBe("prj_first");
     expect(await readFile(join(repository, ".pm", "project.json"), "utf8")).toBe(
@@ -189,7 +208,12 @@ describe("ensureProjectPointer (pm project init / pm solo start)", () => {
   });
 
   it("rejects a malformed project id", async () => {
-    await expect(ensureProjectPointer(join(root, "repo"), "prj x")).rejects.toMatchObject({
+    await expect(
+      ensureProjectPointer(join(root, "repo"), "prj x", {
+        mode: "team",
+        name: null,
+      }),
+    ).rejects.toMatchObject({
       reason: "PROJECT_POINTER_INVALID",
     });
   });
@@ -510,7 +534,9 @@ describe("project pointers and git root", () => {
     await mkdir(join(repository, ".pm"), { recursive: true });
     const pointer = join(repository, ".pm", "project.json");
     await writeFile(pointer, "{keep me", "utf8");
-    await expect(ensureProjectPointer(repository, "prj_new")).rejects.toMatchObject({
+    await expect(
+      ensureProjectPointer(repository, "prj_new", { mode: "team", name: null }),
+    ).rejects.toMatchObject({
       reason: "PROJECT_POINTER_INVALID",
     });
     expect(await readFile(pointer, "utf8")).toBe("{keep me");
@@ -626,5 +652,129 @@ describe("resolveProjectForDirectory", () => {
       binding(repository, "prj_mapped"),
     ]).catch((error: unknown) => error);
     expect((failure as WorkspaceError).reason).toBe("PROJECT_POINTER_INVALID");
+  });
+});
+
+describe("mode-specific project bindings", () => {
+  it("keeps solo and team bindings independent in one v2 pointer", async () => {
+    const repository = join(root, "modes");
+    await ensureProjectPointer(repository, "prj_solo", {
+      mode: "solo",
+      name: "Solo project",
+    });
+    await ensureProjectPointer(repository, "prj_team", {
+      mode: "team",
+      name: "Team project",
+    });
+    const state = await readProjectPointerState(repository);
+    expect(state).toMatchObject({
+      kind: "present",
+      version: 2,
+      bindings: {
+        solo: { projectId: "prj_solo", name: "Solo project" },
+        team: { projectId: "prj_team", name: "Team project" },
+      },
+    });
+    expect(await resolveProjectForMode(repository, "solo")).toMatchObject({
+      projectId: "prj_solo",
+      name: "Solo project",
+    });
+    expect(await resolveProjectForMode(repository, "team")).toMatchObject({
+      projectId: "prj_team",
+    });
+  });
+
+  it("returns null for an unbound mode and never borrows the other mode", async () => {
+    const repository = join(root, "empty-mode");
+    await ensureProjectPointer(repository, "prj_team_only", {
+      mode: "team",
+      name: null,
+    });
+    expect(await resolveProjectForMode(repository, "solo")).toBeNull();
+    expect(
+      await resolveProjectForDirectory(repository, [], { mode: "solo" }).catch(
+        (error: unknown) => error,
+      ),
+    ).toMatchObject({ reason: "PROJECT_NOT_RESOLVED" });
+  });
+
+  it("stops at the nearest pointer even when it has no binding for this mode", async () => {
+    const parent = join(root, "parent");
+    const child = join(parent, "child");
+    await mkdir(join(parent, ".pm"), { recursive: true });
+    await mkdir(join(child, ".pm"), { recursive: true });
+    await writeFile(
+      join(parent, ".pm", "project.json"),
+      JSON.stringify({ version: 1, projectId: "prj_parent" }),
+      "utf8",
+    );
+    await writeFile(
+      join(child, ".pm", "project.json"),
+      JSON.stringify({
+        version: 2,
+        bindings: { team: { projectId: "prj_child_team" } },
+      }),
+      "utf8",
+    );
+    expect(await resolveProjectForMode(child, "solo")).toBeNull();
+    expect(await findProjectPointer(child, "solo")).toBeNull();
+    expect((await resolveProjectForMode(child, "team"))?.projectId).toBe(
+      "prj_child_team",
+    );
+  });
+
+  it("reads a legacy version-1 pointer for both modes", async () => {
+    const repository = join(root, "legacy");
+    await mkdir(join(repository, ".pm"), { recursive: true });
+    await writeFile(
+      join(repository, ".pm", "project.json"),
+      JSON.stringify({ version: 1, projectId: "prj_legacy", name: "Legacy" }),
+      "utf8",
+    );
+    expect(await readProjectPointerState(repository)).toMatchObject({
+      kind: "present",
+      version: 1,
+      bindings: {
+        solo: { projectId: "prj_legacy", name: "Legacy" },
+        team: { projectId: "prj_legacy", name: "Legacy" },
+      },
+    });
+    expect((await resolveProjectForMode(repository, "solo"))?.projectId).toBe(
+      "prj_legacy",
+    );
+  });
+
+  it("treats an empty v2 binding set as a valid empty state", async () => {
+    const repository = join(root, "v2-empty");
+    await mkdir(join(repository, ".pm"), { recursive: true });
+    await writeFile(
+      join(repository, ".pm", "project.json"),
+      JSON.stringify({ version: 2, bindings: {} }),
+      "utf8",
+    );
+    expect(await readProjectPointerState(repository)).toMatchObject({
+      kind: "present",
+      version: 2,
+    });
+    expect(await resolveProjectForMode(repository, "solo")).toBeNull();
+    expect(await resolveProjectForMode(repository, "team")).toBeNull();
+  });
+
+  it("still rejects a malformed binding of any mode", async () => {
+    const repository = join(root, "v2-invalid");
+    await mkdir(join(repository, ".pm"), { recursive: true });
+    await writeFile(
+      join(repository, ".pm", "project.json"),
+      JSON.stringify({
+        version: 2,
+        bindings: { team: { projectId: "prj_team" }, solo: { projectId: "bad id" } },
+      }),
+      "utf8",
+    );
+    const read = await readProjectPointerState(repository);
+    expect(read.kind).toBe("unusable");
+    await expect(resolveProjectForMode(repository, "team")).rejects.toMatchObject({
+      reason: "PROJECT_POINTER_INVALID",
+    });
   });
 });
