@@ -31,7 +31,7 @@ import type {
 /**
  * The generic claim path owns every outbox event. No event type is reserved for
  * another storage owner: the dedicated release-binding lane was removed with the
- * Git association layer (D095), so nothing is excluded here any more.
+ * Git association layer, so nothing is excluded here any more.
  */
 const CLAIM_SQL = `
 WITH candidate AS (

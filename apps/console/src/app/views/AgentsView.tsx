@@ -317,7 +317,7 @@ function IssuedCredentialDialog({
     setCopyError(null);
     setCopied(kind);
   };
-  // B042/I138 (D071): a ready-made v2 credential-file profile so the user can
+  // A ready-made v2 credential-file profile so the user can
   // paste the one-time plaintext into the local file without a desktop bridge.
   const profileFile = JSON.stringify(
     {
@@ -725,7 +725,7 @@ function IssuedUserCredentialDialog({
     setCopyError(null);
     setCopied(kind);
   };
-  // B042/I138 (D071): the uat- profile must declare an agentId; the placeholder
+  // The uat- profile must declare an agentId; the placeholder
   // is filled from the 我的 Agent list before the file is saved.
   const profileFile = JSON.stringify(
     {

@@ -14,8 +14,6 @@ const SKIP_DIRECTORIES: readonly string[] = [
   ...DEFAULT_SKIP_DIRECTORIES,
   ".pm",
   ".pm-local",
-  ".codebuddy",
-  ".qoder",
 ];
 
 /** docs/ 阅读面白名单：新增文档必须显式登记，防止文档再次膨胀。 */

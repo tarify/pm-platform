@@ -65,7 +65,7 @@ describe("agents view", () => {
       expect(cell.getAttribute("data-label")).not.toBe("");
     }
     expect(
-      rows[0]?.querySelector('[data-testid="agent-issue-agent_qoder01"]')
+      rows[0]?.querySelector('[data-testid="agent-issue-agent_sample01"]')
         ?.textContent,
     ).toBe("轮换凭据");
     expect(
@@ -111,8 +111,8 @@ describe("agents view", () => {
       createElement(AgentsView, { model: readyAgentModel(), actions }),
     );
 
-    await click(container.querySelector('[data-testid="agent-issue-agent_qoder01"]'));
-    expect(calls.issueAgentCredential).toEqual([["agent_qoder01"]]);
+    await click(container.querySelector('[data-testid="agent-issue-agent_sample01"]'));
+    expect(calls.issueAgentCredential).toEqual([["agent_sample01"]]);
   });
 
   it("revokes a credential only after confirmation", async () => {
@@ -128,7 +128,7 @@ describe("agents view", () => {
     await click(
       container.querySelector('[data-testid="agent-credential-revoke-confirm"]'),
     );
-    expect(calls.revokeAgentCredential).toEqual([["agent_qoder01", "agt-cred-2"]]);
+    expect(calls.revokeAgentCredential).toEqual([["agent_sample01", "agt-cred-2"]]);
   });
 
   it("shows the one-time token and copies token or env snippet", async () => {
@@ -146,7 +146,7 @@ describe("agents view", () => {
     const token = "agt-cred-9_secret";
     const model = readyAgentModel({
       issuedCredential: {
-        agentId: "agent_qoder01",
+        agentId: "agent_sample01",
         agentName: "我的 Agent",
         token,
         expiresAt: "2027-03-01T00:00:00.000Z",
@@ -220,9 +220,9 @@ describe("agents view", () => {
       createElement(AgentsView, { model: readyAgentModel(), actions }),
     );
 
-    await click(container.querySelector('[data-testid="agent-toggle-agent_qoder01"]'));
+    await click(container.querySelector('[data-testid="agent-toggle-agent_sample01"]'));
     const history = container.querySelector(
-      '[data-testid="agent-credentials-agent_qoder01"]',
+      '[data-testid="agent-credentials-agent_sample01"]',
     );
     expect(history?.textContent).toContain("agt-cred-1");
     expect(history?.textContent).toContain("agt-cred-2");
@@ -273,20 +273,20 @@ describe("agents view", () => {
       }),
     );
 
-    const frozenRow = container.querySelector("tr[data-agent-id=agent_qoder01]");
+    const frozenRow = container.querySelector("tr[data-agent-id=agent_sample01]");
     expect(frozenRow?.textContent).toContain("已冻结");
     expect(frozenRow?.textContent).toContain("冻结于");
 
     await click(
-      container.querySelector('[data-testid="agent-unfreeze-agent_qoder01"]'),
+      container.querySelector('[data-testid="agent-unfreeze-agent_sample01"]'),
     );
-    expect(calls.setAgentFrozen).toEqual([["agent_qoder01", false]]);
+    expect(calls.setAgentFrozen).toEqual([["agent_sample01", false]]);
 
     await click(
       container.querySelector('[data-testid="agent-freeze-agent_dsh02"]'),
     );
     expect(calls.setAgentFrozen).toEqual([
-      ["agent_qoder01", false],
+      ["agent_sample01", false],
       ["agent_dsh02", true],
     ]);
   });

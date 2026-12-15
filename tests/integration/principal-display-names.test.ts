@@ -1,5 +1,5 @@
 /**
- * D066: the membership list and the administrator audit details carry the
+ * The membership list and the administrator audit details carry the
  * principal's directory display name; the ordinary audit projection stays
  * minimal and never carries a name.
  */
@@ -105,7 +105,7 @@ async function insertUnnamedMember(): Promise<void> {
   );
 }
 
-describe("principal display names (D066)", () => {
+describe("principal display names", () => {
   it("lists each membership with its principal display name and kind", async () => {
     await insertAgent();
 

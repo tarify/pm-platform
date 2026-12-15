@@ -468,7 +468,7 @@ describe("transitionBrief", () => {
       ["rejected", "discussing"],
     ];
 
-  it("implements exactly the ADR transition table", () => {
+  it("implements exactly the Brief transition table", () => {
     for (const [from, to] of allowedTransitions) {
       const brief = makeBrief({
         status: from,

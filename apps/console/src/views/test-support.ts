@@ -998,7 +998,7 @@ export const SAMPLE_AUDIT_DETAILS: readonly ApiAuditEventDetailsRecord[] = [
 
 export const SAMPLE_AGENTS: readonly ApiAgent[] = [
   {
-    agentId: "agent_qoder01",
+    agentId: "agent_sample01",
     displayName: "我的 Agent",
     ownerPrincipalId: "user_fixture",
     ownerDisplayName: "测试用户",

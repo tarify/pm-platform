@@ -726,8 +726,8 @@ export function createPmClient(options: PmClientOptions): PmClient {
 
   return {
     async bootstrapProject(input) {
-      // Whitelist the body: the project id is derived server-side (HTTP API
-      // D020), so even an untyped caller cannot smuggle a client id through.
+      // Whitelist the body: the project id is derived server-side (HTTP API),
+      // so even an untyped caller cannot smuggle a client id through.
       const body: { name: string; objective?: string | null } = {
         name: input.name,
       };

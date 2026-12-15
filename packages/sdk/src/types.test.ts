@@ -56,7 +56,7 @@ const bootstrapHasClientId: BootstrapHasClientId = false;
 type RequestRedirect = SdkRequest["redirect"];
 const requestRedirect: RequestRedirect = "error";
 
-describe("SDK public types after the D020 security rework", () => {
+describe("SDK public types after the security rework", () => {
   it("exposes only the safe audit actor projection", () => {
     expect(actorHasExactKeys).toBe(true);
     expect(ACTOR).toEqual({

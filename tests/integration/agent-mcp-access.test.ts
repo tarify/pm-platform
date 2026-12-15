@@ -789,7 +789,7 @@ describe("agent credentials user-level authentication and agent governance", () 
     const issued = await userCredentials.issue({
       tenantId: identity.project.tenantId,
       actor: identity.principal,
-      label: "qoder",
+      label: "sample-agent",
       ttlSeconds: 90 * 24 * 60 * 60,
       now: new Date("2026-12-05T00:00:01.000Z"),
     });

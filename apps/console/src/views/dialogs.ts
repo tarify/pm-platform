@@ -436,7 +436,7 @@ function renderItemCreate(
     {
       id: "item-branch",
       label: "分支",
-      hint: "可选坐标，不隔离数据。例如 feature/adr-026。",
+      hint: "可选坐标，不隔离数据。例如 feature/item-filter。",
     },
     inputControl({
       id: "item-branch",

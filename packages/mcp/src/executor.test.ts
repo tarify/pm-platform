@@ -1,7 +1,7 @@
 /**
  * MCP executor tests (MCP).
  *
- * The tests cover every one of the 20 tools at least once, the application
+ * The tests cover every MCP tool at least once, the application
  * command mapping (including path IDs and undefined-vs-null semantics), error
  * envelopes, audit safe projection, replay pass-through and the fact that one
  * transport-independent registry serves both stdio and HTTP contexts.

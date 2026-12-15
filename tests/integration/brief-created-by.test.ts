@@ -1,5 +1,5 @@
 /**
- * D067: Brief reads append a read-only createdBy projection derived from the
+ * Brief reads append a read-only createdBy projection derived from the
  * earliest capture audit event. Updates do not replace it, and legacy-imported
  * briefs without a central capture event report null instead of a fake creator.
  */
@@ -116,7 +116,7 @@ async function addContributor(): Promise<ReturnType<typeof createPrincipal>> {
   return contributor;
 }
 
-describe("brief createdBy projection (D067)", () => {
+describe("brief createdBy projection", () => {
   it("reports the capture actor and keeps it after later updates", async () => {
     const projectId = identity.project.id;
     await application.captureBrief(writeContext("createdby-capture"), projectId, {

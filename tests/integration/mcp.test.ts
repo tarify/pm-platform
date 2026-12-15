@@ -810,7 +810,7 @@ describe("MCP HTTP + SDK over PGlite", () => {
     const stdioListed = await stdio.request("tools/list", {});
     expect(
       asArray(asRecord(stdioListed.result)["tools"]).length,
-    ).toBe(20);
+    ).toBe(PM_MCP_TOOLS.length);
     expect(asRecord(stdioListed.result)).not.toHaveProperty("nextCursor");
 
     const httpProject = expectToolSuccess(

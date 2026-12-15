@@ -33,7 +33,7 @@ let root = "";
 let credentialsFile = "";
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "pm-cli-adr039-"));
+  root = await mkdtemp(join(tmpdir(), "pm-cli-local-access-"));
   credentialsFile = join(root, "credentials.json");
 });
 

@@ -1,5 +1,5 @@
 /**
- * `pm project` — the CLI face of the shared project bindings (B054, D083).
+ * `pm project` — the CLI face of the shared project bindings.
  *
  * A project binding lives in the credential file's version-2 profile
  * (`projects` + `activeProjectId`). The shared stdio runtime reads it as the

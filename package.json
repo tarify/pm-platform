@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.28.5",
-  "description": "Independent PM Platform with a unified console, MCP and host adapters, central persistence, Git integration and pluggable AI.",
+  "description": "Independent, self-hostable PM Platform with a unified console, domain core, MCP host runtime and agent integration.",
   "engines": {
     "node": "^22.13.0 || ^24.0.0 || >=26.0.0"
   },

@@ -1,10 +1,10 @@
 /**
  * User-intent flows for the I012 Console E2E suite.
  *
- * These helpers only use documented roles/labels and the stable `data-testid`
- * selectors from `docs/development/I012-console-design.md`. Writes are always
- * triggered by a click or submit event; controller actions are read for
- * assertions/navigation only, never used to replace a dialog interaction.
+ * These helpers only use documented roles/labels and stable `data-testid`
+ * selectors. Writes are always triggered by a click or submit event; controller
+ * actions are read for assertions/navigation only, never used to replace a
+ * dialog interaction.
  */
 import type { ApiBrief, ApiItem, ApiMilestone, ApiRelease } from "@pm-platform/sdk";
 import type { ConsoleHandle, ConsoleSection } from "@pm-platform/console";

@@ -11,8 +11,6 @@ artifacts/
 *.tsbuildinfo
 .DS_Store
 Thumbs.db
-.tower/
-.codebuddy/
 .pm/*
 .pm-local/
 deploy/local/local.env

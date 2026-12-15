@@ -1,5 +1,5 @@
 /**
- * D14 — Git association layer removal (D095, B067).
+ * Git association layer removal.
  *
  * The runtime no longer models repositories, bindings, changes, change links,
  * webhook receipts, sync state or release bindings: PM does not integrate with

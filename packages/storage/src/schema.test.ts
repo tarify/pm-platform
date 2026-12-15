@@ -57,7 +57,7 @@ describe("schema v1", () => {
     }
   });
 
-  it("removes the Git association tables in child-before-parent order (D095)", () => {
+  it("removes the Git association tables in child-before-parent order", () => {
     const migration = MIGRATIONS.find((entry) => entry.version === 14);
     expect(migration?.name).toBe("remove-git-association");
     const sql = (migration?.statements ?? []).join("\n");

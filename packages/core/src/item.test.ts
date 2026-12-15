@@ -557,7 +557,7 @@ describe("transitionItem", () => {
       : { updatedAt: UPDATED_AT };
   }
 
-  it("implements exactly the ADR transition table", () => {
+  it("implements exactly the Item transition table", () => {
     for (const [from, to] of allowedTransitions) {
       const source = itemInStatus(from);
       const updated = transitionItem(source, to, transitionInput(to));

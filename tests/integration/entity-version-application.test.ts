@@ -32,7 +32,7 @@ let requestCount = 0;
 
 beforeEach(async () => {
   fixture = await createStorageFixture();
-  identity = createIdentity({ suffix: "adr026" });
+  identity = createIdentity({ suffix: "entity-version" });
   await fixture.storage.bootstrapProject(bootstrapInput(identity));
   let clock = Date.parse(CREATED);
   let idCount = 0;
@@ -44,7 +44,7 @@ beforeEach(async () => {
     },
     idGenerator: () => {
       idCount += 1;
-      return `adr026-id-${String(idCount)}`;
+      return `entity-version-id-${String(idCount)}`;
     },
   });
 });
@@ -58,9 +58,9 @@ function readContext(): PmRequestContext {
   requestCount += 1;
   return {
     actor: identity.principal,
-    clientId: "client-adr026",
-    requestId: `request-adr026-${String(requestCount)}`,
-    correlationId: "correlation-adr026",
+    clientId: "client-entity-version",
+    requestId: `request-entity-version-${String(requestCount)}`,
+    correlationId: "correlation-entity-version",
   };
 }
 
@@ -99,14 +99,14 @@ async function captureError(promise: Promise<unknown>): Promise<CodedError> {
 describe("entity-version application read sets", () => {
   it("keeps item creation from writing the Brief and still conflicts on a stale Brief anchor", async () => {
     const projectId = identity.project.id;
-    await application.captureBrief(writeContext("adr026-capture"), projectId, {
+    await application.captureBrief(writeContext("entity-version-capture"), projectId, {
       expectedRevision: await revision(),
       id: "brief-1",
       title: "Requirement",
       statement: "Items follow the Brief but do not write it.",
     });
     await application.transitionBrief(
-      writeContext("adr026-shape"),
+      writeContext("entity-version-shape"),
       projectId,
       "brief-1",
       {
@@ -126,7 +126,7 @@ describe("entity-version application read sets", () => {
       version: brief.version,
     };
 
-    await application.createItem(writeContext("adr026-item-first"), projectId, {
+    await application.createItem(writeContext("entity-version-item-first"), projectId, {
       expectedRevision: await revision(),
       expectedVersions: [anchor],
       originBriefId: "brief-1",
@@ -137,7 +137,7 @@ describe("entity-version application read sets", () => {
     // Brief-based release partitions: item.create no longer writes Brief.itemIds, so the Brief version
     // is unchanged and a second creation with the same anchor remains valid.
     await application.createItem(
-      writeContext("adr026-item-second"),
+      writeContext("entity-version-item-second"),
       projectId,
       {
         expectedRevision: await revision(),
@@ -158,7 +158,7 @@ describe("entity-version application read sets", () => {
 
     // A real Brief write bumps its version; the old anchor now conflicts.
     await application.updateBrief(
-      writeContext("adr026-brief-update"),
+      writeContext("entity-version-brief-update"),
       projectId,
       "brief-1",
       {
@@ -168,7 +168,7 @@ describe("entity-version application read sets", () => {
     );
 
     const error = await captureError(
-      application.createItem(writeContext("adr026-item-third"), projectId, {
+      application.createItem(writeContext("entity-version-item-third"), projectId, {
         expectedRevision: await revision(),
         expectedVersions: [anchor],
         originBriefId: "brief-1",
@@ -193,7 +193,7 @@ describe("entity-version application read sets", () => {
   it("rejects a publish when a milestone item changed after prepare", async () => {
     const projectId = identity.project.id;
     await application.createMilestone(
-      writeContext("adr026-milestone"),
+      writeContext("entity-version-milestone"),
       projectId,
       {
         expectedRevision: await revision(),
@@ -202,7 +202,7 @@ describe("entity-version application read sets", () => {
       },
     );
     await application.captureBrief(
-      writeContext("adr026-rel-brief"),
+      writeContext("entity-version-rel-brief"),
       projectId,
       {
         expectedRevision: await revision(),
@@ -213,7 +213,7 @@ describe("entity-version application read sets", () => {
     );
     for (const [index, status] of ["discussing", "shaped"].entries()) {
       await application.transitionBrief(
-        writeContext(`adr026-rel-brief-${String(index)}`),
+        writeContext(`entity-version-rel-brief-${String(index)}`),
         projectId,
         "brief-1",
         {
@@ -222,14 +222,14 @@ describe("entity-version application read sets", () => {
         },
       );
     }
-    await application.createItem(writeContext("adr026-rel-item"), projectId, {
+    await application.createItem(writeContext("entity-version-rel-item"), projectId, {
       expectedRevision: await revision(),
       id: "release-item",
       title: "Release item",
       originBriefId: "brief-1",
     });
     await application.linkBrief(
-      writeContext("adr026-rel-link"),
+      writeContext("entity-version-rel-link"),
       projectId,
       "brief-1",
       {
@@ -238,7 +238,7 @@ describe("entity-version application read sets", () => {
       },
     );
     await application.transitionBrief(
-      writeContext("adr026-rel-adopt"),
+      writeContext("entity-version-rel-adopt"),
       projectId,
       "brief-1",
       {
@@ -247,7 +247,7 @@ describe("entity-version application read sets", () => {
       },
     );
     await application.transitionItem(
-      writeContext("adr026-rel-start"),
+      writeContext("entity-version-rel-start"),
       projectId,
       "release-item",
       {
@@ -256,7 +256,7 @@ describe("entity-version application read sets", () => {
       },
     );
     await application.transitionItem(
-      writeContext("adr026-rel-done"),
+      writeContext("entity-version-rel-done"),
       projectId,
       "release-item",
       {
@@ -269,7 +269,7 @@ describe("entity-version application read sets", () => {
       },
     );
     await application.prepareRelease(
-      writeContext("adr026-prepare"),
+      writeContext("entity-version-prepare"),
       projectId,
       {
         expectedRevision: await revision(),
@@ -287,7 +287,7 @@ describe("entity-version application read sets", () => {
       "release-item",
     );
     await application.updateItem(
-      writeContext("adr026-item-change"),
+      writeContext("entity-version-item-change"),
       projectId,
       "release-item",
       {
@@ -304,7 +304,7 @@ describe("entity-version application read sets", () => {
 
     const error = await captureError(
       application.publishRelease(
-        writeContext("adr026-publish"),
+        writeContext("entity-version-publish"),
         projectId,
         "release-1",
         {
@@ -519,7 +519,7 @@ describe("legacy items without originBriefId", () => {
     } catch (error) {
       frozenCode = (error as { code?: string }).code;
     }
-    expect(frozenCode).toBe("MILESTONE_FROZEN");
+    expect(frozenCode).toBe("BRIEF_PUBLISHED_FROZEN");
   });
 });
 

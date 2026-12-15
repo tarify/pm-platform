@@ -10,11 +10,11 @@ import {
 import { createStorageFixture } from "./helpers/pglite-runner.js";
 
 const SCHEMA_MIGRATIONS = [
-  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
 ];
 
-// Dropped by D14 (PM/Git separation): PM no longer integrates with an external Git
-// provider, so the association layer must not survive migrations.
+// The PM/Git separation dropped the association layer: PM no longer integrates
+// with an external Git provider, so its tables must not survive migrations.
 it("applies the merged registry once, stays re-entrant and keeps the frozen migrations", async () => {
   const fixture = await createStorageFixture();
   try {
@@ -44,8 +44,8 @@ it("applies the merged registry once, stays re-entrant and keeps the frozen migr
       );
     }
 
-    // D14 is `IF EXISTS` throughout, so replaying it directly is a no-op
-    // even though the runner already applied it.
+    // The migration is `IF EXISTS` throughout, so replaying it directly is a
+    // no-op even though the runner already applied it.
     await runner.transaction(async (tx) => {
       for (const statement of REMOVE_GIT_ASSOCIATION_MIGRATION.statements) {
         await tx.query(statement);

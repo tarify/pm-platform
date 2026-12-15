@@ -407,7 +407,7 @@ export function createMcpRequestHandler(
           "_meta",
         ]);
         readToolsCursor(params);
-        // PM always exposes the complete set of 20 tools in one page.
+        // PM always exposes the complete tool catalogue in one page.
         // `nextCursor` is optional in the MCP schema and must be omitted when
         // there is no next page; a literal `null` is rejected by strict clients.
         return createRpcSuccess(envelope.id, {

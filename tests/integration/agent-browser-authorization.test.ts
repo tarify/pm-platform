@@ -4,7 +4,7 @@
  *
  * The chain under test is the whole contract, not a mock of it:
  *
- * 1. a real `node:http` server with real PGlite storage migrated to schema 13;
+ * 1. a real `node:http` server with real PGlite storage migrated to the current schema;
  * 2. a real account created by invitation and logged in with a password, which
  *    yields the HttpOnly `cs_` Console session cookie;
  * 3. `pm auth login` from `@pm-platform/cli`, whose loopback listener receives
@@ -49,6 +49,7 @@ import {
   ConsoleSessionStorage,
   IdentityStorage,
   MembershipStorage,
+  SCHEMA_VERSION,
   UserCredentialStorage,
 } from "@pm-platform/storage";
 import type { Server } from "node:http";
@@ -304,8 +305,9 @@ function hostStructured(call: HostCall): Record<string, unknown> {
 
 beforeEach(async () => {
   fixture = await createStorageFixture();
-  // Schema 14 drops the Git association tables (PM/Git separation).
-  expect(active().migrations.currentVersion).toBe(14);
+  // Schema 14 drops the Git association tables (PM/Git separation); later
+  // migrations, including entity history and Brief entries, still apply.
+  expect(active().migrations.currentVersion).toBe(SCHEMA_VERSION);
   expect(active().migrations.appliedVersions).toContain(14);
 
   identity = createIdentity({ suffix: "browser-auth" });

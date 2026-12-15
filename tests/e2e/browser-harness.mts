@@ -202,7 +202,7 @@ revision = (
     to: "done",
     completion: {
       resolution: "completed",
-      evidenceRefs: ["docs/development/I010-integration.md"],
+      evidenceRefs: ["docs/INTEGRATION.md"],
     },
   })
 ).newRevision;

@@ -336,11 +336,11 @@ async function startMockServer() {
   };
 }
 
-const adrRoot = await mkdtemp(join(tmpdir(), "pm-cli-e2e-adr039-"));
+const tempRoot = await mkdtemp(join(tmpdir(), "pm-cli-e2e-local-access-"));
 try {
   // The mock validates PKCE, so it needs the same digest the CLI computes.
   const mock = await startMockServer();
-  const credentialFile = join(adrRoot, "credentials.json");
+  const credentialFile = join(tempRoot, "credentials.json");
   const authEnv = {
     ...process.env,
     PM_CONNECTION_FILE: credentialFile,
@@ -437,7 +437,7 @@ try {
 
   // 14-16. The repository pointer: written at the Git root, never carrying an
   // agentId, refusing a silent rebind, and clearable.
-  const repository = join(adrRoot, "repository");
+  const repository = join(tempRoot, "repository");
   const nested = join(repository, "packages", "app");
   await mkdir(nested, { recursive: true });
   const git = await new Promise((resolve) => {
@@ -475,7 +475,7 @@ try {
   const clearedAgain = await run(["project", "clear", "--dir", repository, "--json"]);
   assert(clearedAgain.code === 0, `second project clear exit was ${clearedAgain.code}`);
 } finally {
-  await rm(adrRoot, { recursive: true, force: true });
+  await rm(tempRoot, { recursive: true, force: true });
 }
 
 console.log(
