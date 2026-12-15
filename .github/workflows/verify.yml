@@ -11,7 +11,8 @@ permissions:
 jobs:
   verify:
     name: verify (Node ${{ matrix.node }})
-    runs-on: ubuntu-latest
+    # The verification suite covers the Windows-only local service and PowerShell paths.
+    runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
