@@ -170,10 +170,12 @@ assert(
 
 // 6. The default pm-workspace Skill is directly maintained and carries the
 // frontmatter and shared workflow guidance needed by a generic host.
-const defaultSkill = await readFile(
-  join(repoRoot, "plugins", "shared", "pm-workspace", "SKILL.md"),
-  "utf8",
-);
+const defaultSkill = (
+  await readFile(
+    join(repoRoot, "plugins", "shared", "pm-workspace", "SKILL.md"),
+    "utf8",
+  )
+).replace(/\r\n/gu, "\n");
 assert(
   /^---\nname: pm-workspace\n/iu.test(defaultSkill),
   "default Skill has no pm-workspace frontmatter",
