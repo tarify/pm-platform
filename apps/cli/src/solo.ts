@@ -520,6 +520,82 @@ async function credentialStillWorks(
 }
 
 /**
+ * Resolves the agent a Solo host credential acts as.
+ *
+ * Without an explicit request this is the dedicated `PM Solo Agent` (created on
+ * first use). A browser-free `pm auth login --agent` may name any owned,
+ * unfrozen agent instead; it never falls back to a different agent.
+ */
+async function resolveSoloAgent(
+  client: PmClient,
+  requestedAgentId: string | null,
+): Promise<string> {
+  const agents = await client.listAgents();
+  if (requestedAgentId !== null) {
+    const requested = agents.agents.find(
+      (agent) => agent.agentId === requestedAgentId,
+    );
+    if (requested === undefined) {
+      throw new SoloCommandError(
+        `找不到属于你的 Agent ${requestedAgentId}；请先在控制台「Agent 接入」中创建。`,
+      );
+    }
+    if (requested.frozenAt !== null) {
+      throw new SoloCommandError("指定的 Agent 已被冻结；请先在控制台解冻。");
+    }
+    return requested.agentId;
+  }
+  const existing = agents.agents.find(
+    (agent) => agent.displayName === SOLO_AGENT_DISPLAY_NAME,
+  );
+  if (existing !== undefined) {
+    return existing.agentId;
+  }
+  const created = await client.createAgent({
+    displayName: SOLO_AGENT_DISPLAY_NAME,
+  });
+  if ("pendingApplication" in created) {
+    throw new SoloCommandError(
+      "单人模式的 agent 注册需要审批；请在控制台批准后再试。",
+    );
+  }
+  return created.agentId;
+}
+
+/**
+ * Issues a user credential for `pm auth login` against a Solo server.
+ *
+ * Solo is a single-owner loopback profile: the Console already resolves a
+ * credential-less loopback caller as the owner, so the command does not start
+ * a PKCE flow, callback listener or browser. The loopback owner identity
+ * ensures the host agent (or the explicitly requested owned, unfrozen agent)
+ * and issues a `uat-` credential. Storing the credential through the shared
+ * settings facade remains the caller's job.
+ */
+export async function issueSoloLoginCredential(input: {
+  readonly url: string;
+  readonly label: string;
+  readonly agentId?: string | null;
+  readonly deps?: SoloDeps;
+}): Promise<{
+  readonly agentId: string;
+  readonly credential: string;
+  readonly expiresAt: string;
+}> {
+  const client = createSoloClient(input.url, input.deps ?? {});
+  const agentId = await resolveSoloAgent(client, input.agentId ?? null);
+  const issued = await client.issueUserCredential({
+    label: input.label,
+    ttlSeconds: SOLO_USER_CREDENTIAL_TTL_SECONDS,
+  });
+  return {
+    agentId,
+    credential: issued.token,
+    expiresAt: issued.expiresAt,
+  };
+}
+
+/**
  * Prepares the host side of the solo profile: its agent and its own credential
  * file. It grants no project membership and writes no project binding. Future
  * projects created by this owner automatically include the owner's default
@@ -531,22 +607,7 @@ export async function ensureSoloHostReady(
   deps: SoloDeps,
 ): Promise<SoloHostSetup> {
   const client = createSoloClient(state.url, deps);
-
-  const agents = await client.listAgents();
-  let agentId = agents.agents.find(
-    (agent) => agent.displayName === SOLO_AGENT_DISPLAY_NAME,
-  )?.agentId;
-  if (agentId === undefined) {
-    const created = await client.createAgent({
-      displayName: SOLO_AGENT_DISPLAY_NAME,
-    });
-    if ("pendingApplication" in created) {
-      throw new SoloCommandError(
-        "单人模式的 agent 注册需要审批；请在控制台批准后再运行 pm solo。",
-      );
-    }
-    agentId = created.agentId;
-  }
+  const agentId = await resolveSoloAgent(client, null);
 
   const stored = await readStoredCredential(paths.credentialFile);
   let credential: string;

@@ -616,7 +616,7 @@ async function executeAuth(
   }
   if (secretFlagIn(args)) {
     return fail(
-      "凭据不得通过命令行参数传入；请执行 pm auth login 由浏览器授权写入本机凭据文件。",
+      "凭据不得通过命令行参数传入；请执行 pm auth login 写入本机凭据文件。",
       CLI_EXIT.usage,
       jsonFlag.json,
     );

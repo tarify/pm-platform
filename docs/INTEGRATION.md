@@ -39,7 +39,7 @@
 
 用户凭据模式通过 `PM_AGENT_CONFIG_FILE` 指向的 JSON 或 `PM_AGENT_ID` 声明 agent，转发时携带 `X-PM-Agent-Id`。服务端逐请求校验 agent 归属、冻结状态和项目成员关系；声明不能扩大权限。
 
-## 3. 浏览器授权登录
+## 3. 登录与凭据签发
 
 用户命令：
 
@@ -47,15 +47,18 @@
 pm auth login --server <url> [--project <projectId>] [--agent <agentId>] [--label <text>]
 ```
 
-进程内入口为 `@pm-platform/cli` 的 `runAuthLogin()`。流程固定为：
+进程内入口为 `@pm-platform/cli` 的 `runAuthLogin()`。命令先读取目标的匿名 `/healthz`：
 
-1. 生成 OAuth 授权码 + PKCE S256 与 `state`。
-2. 仅在 `127.0.0.1` 随机端口启动一次性回调监听。
-3. 打开 Console `#/agent-authorize`，由用户确认。
-4. 用一次性授权码交换设备级 `uat-` 凭据。
-5. 通过共享设置层原子写入本机凭据文件。
+- 目标报告 `profile: "solo"` 且为回环地址时，不生成 PKCE、不启动回调监听、不打开浏览器。服务端的回环 owner 身份就是当前用户，命令直接确保 `PM Solo Agent`（或 `--agent` 指定的自有、未冻结 Agent），调用普通用户凭据签发端点取得 `uat-` 凭据，再通过共享设置层原子写入当前凭据文件。签发仍由服务端重新鉴权并记审计；项目绑定仍由 `.pm/project.json` 与 `pm project init --mode solo` 管理，`--project` 只记录在本机 profile 中。
+- 其他目标（team）沿用浏览器授权流程：
 
-`PM_NO_BROWSER=1` 时输出授权 URL，供无桌面环境人工打开。凭据不进入浏览器页面、argv、URL、日志或函数成功结果。登录需要人的授权确认，不应注册为模型可自动执行的普通 PM 工具。
+  1. 生成 OAuth 授权码 + PKCE S256 与 `state`。
+  2. 仅在 `127.0.0.1` 随机端口启动一次性回调监听。
+  3. 打开 Console `#/agent-authorize`，由用户确认。
+  4. 用一次性授权码交换设备级 `uat-` 凭据。
+  5. 通过共享设置层原子写入本机凭据文件。
+
+`PM_NO_BROWSER=1` 时 team 流程输出授权 URL，供无桌面环境人工打开。凭据不进入浏览器页面、argv、URL、日志或函数成功结果。team 登录需要人的授权确认；两条路径都只能由用户执行，不应注册为模型可自动执行的普通 PM 工具。
 
 ## 4. 凭据、Agent 与项目切换
 

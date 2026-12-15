@@ -71,6 +71,8 @@ async function readStore(): Promise<Record<string, unknown> | null> {
 interface MockServer {
   readonly url: string;
   readonly tokenRequests: readonly Record<string, unknown>[];
+  readonly agentCreates: readonly Record<string, unknown>[];
+  readonly credentialRequests: readonly Record<string, unknown>[];
   readonly close: () => Promise<void>;
 }
 
@@ -88,9 +90,20 @@ async function startMockServer(
     readonly delay?: number;
     /** When present, `/healthz` answers 200 with this deployment profile. */
     readonly healthBody?: Record<string, unknown>;
+    /** The agents a Solo login can choose from (GET /v1/agents). */
+    readonly agents?: readonly Record<string, unknown>[];
+    /** The agent id returned when POST /v1/agents creates the Solo agent. */
+    readonly createdAgentId?: string;
+    /** The credential POST /v1/user-credentials returns for a Solo login. */
+    readonly soloCredential?: {
+      readonly token: string;
+      readonly expiresAt: string;
+    };
   } = {},
 ): Promise<MockServer> {
   const tokenRequests: Record<string, unknown>[] = [];
+  const agentCreates: Record<string, unknown>[] = [];
+  const credentialRequests: Record<string, unknown>[] = [];
   const server = createServer((request: IncomingMessage, response: ServerResponse) => {
     let body = "";
     request.on("data", (chunk: Buffer) => {
@@ -105,6 +118,47 @@ async function startMockServer(
       ) {
         response.statusCode = 200;
         response.end(JSON.stringify(options.healthBody));
+        return;
+      }
+      if (request.url === "/v1/agents" && request.method === "GET") {
+        response.statusCode = 200;
+        response.end(JSON.stringify({ agents: options.agents ?? [] }));
+        return;
+      }
+      if (request.url === "/v1/agents" && request.method === "POST") {
+        const created = JSON.parse(body) as Record<string, unknown>;
+        agentCreates.push(created);
+        response.statusCode = 200;
+        response.end(
+          JSON.stringify({
+            agentId: options.createdAgentId ?? "agent-solo-login",
+            displayName: created["displayName"] ?? "PM Solo Agent",
+            ownerPrincipalId: "user-solo-owner",
+            ownerDisplayName: "Solo Owner",
+            createdAt: "2026-12-16T00:00:00.000Z",
+            frozenAt: null,
+            credentials: [],
+          }),
+        );
+        return;
+      }
+      if (request.url === "/v1/user-credentials" && request.method === "POST") {
+        const issued = JSON.parse(body) as Record<string, unknown>;
+        credentialRequests.push(issued);
+        const credential = options.soloCredential ?? {
+          token: `uat-solo-login_${"B".repeat(40)}`,
+          expiresAt: "2027-12-16T00:00:00.000Z",
+        };
+        response.statusCode = 200;
+        response.end(
+          JSON.stringify({
+            credentialId: "cred-solo-login",
+            label: issued["label"] ?? "PM Solo",
+            token: credential.token,
+            expiresAt: credential.expiresAt,
+            rotated: false,
+          }),
+        );
         return;
       }
       if (request.url === "/v1/agent-authorizations/token" && request.method === "POST") {
@@ -138,6 +192,8 @@ async function startMockServer(
   return {
     url,
     tokenRequests,
+    agentCreates,
+    credentialRequests,
     close: () =>
       new Promise<void>((resolve) => {
         server.close(() => {
@@ -517,27 +573,159 @@ describe("pm auth login (browser authorization)", () => {
     expect((await readStore())?.["activeProfileId"]).toBe("team");
   });
 
-  it("uses the server health profile to tag a Solo login and keeps the team route active", async () => {
+  it("issues a Solo login through the loopback identity without opening the browser", async () => {
     const server = await startMockServer({
       healthBody: { status: "ok", profile: "solo" },
+      createdAgentId: "agent-solo-login",
     });
+    let opened = 0;
     try {
       const result = await execute(
         ["auth", "login", "--server", server.url, "--label", "my-solo", "--json"],
         {
           auth: {
             env: env(),
-            openBrowser: fakeBrowser(() => undefined),
+            openBrowser: () => {
+              opened += 1;
+            },
           },
         },
       );
       expect(result.exitCode, result.stderr).toBe(CLI_EXIT.ok);
+      expect(result.stderr).toBe("");
+      expect(opened).toBe(0);
+      expect(server.tokenRequests).toEqual([]);
+      expect(server.agentCreates).toEqual([{ displayName: "PM Solo Agent" }]);
+      expect(server.credentialRequests).toEqual([
+        { label: "my-solo", ttlSeconds: 366 * 24 * 60 * 60 },
+      ]);
+      const dto = JSON.parse(result.stdout) as Record<string, unknown>;
+      expect(dto["agentId"]).toBe("agent-solo-login");
+      expect(dto["serverUrl"]).toBe(server.url);
+      expect(dto["projectId"]).toBeNull();
+      expect(dto["expiresAt"]).toBe("2027-12-16T00:00:00.000Z");
+      expect(dto["activeProfileChanged"]).toBe(true);
+      expect(result.stdout).not.toContain("uat-");
       const stored = await readStore();
       const profiles = stored?.["profiles"] as readonly Record<string, unknown>[];
       expect(profiles[0]?.["deploymentMode"]).toBe("solo");
+      expect(profiles[0]?.["agentId"]).toBe("agent-solo-login");
+      expect(profiles[0]?.["credential"]).toBe(
+        `uat-solo-login_${"B".repeat(40)}`,
+      );
+      expect(profiles[0]?.["label"]).toBe("my-solo");
       expect(stored?.["activeProfileId"]).toBe(profiles[0]?.["id"]);
     } finally {
       await server.close();
+    }
+  });
+
+  it("keeps an existing team active profile when a Solo login shares the store", async () => {
+    await writeFile(
+      credentialsFile,
+      JSON.stringify({
+        version: 2,
+        activeProfileId: "team",
+        profiles: [
+          {
+            id: "team",
+            label: "团队",
+            serverUrl: "https://pm.example.com",
+            credential: `uat-team_${"t".repeat(40)}`,
+            agentId: "agent-team",
+          },
+        ],
+      }),
+      "utf8",
+    );
+    const server = await startMockServer({
+      healthBody: { status: "ok", profile: "solo" },
+    });
+    try {
+      const result = await execute(
+        ["auth", "login", "--server", server.url, "--json"],
+        { auth: { env: env() } },
+      );
+      expect(result.exitCode, result.stderr).toBe(CLI_EXIT.ok);
+      expect(
+        (JSON.parse(result.stdout) as { activeProfileChanged: boolean })
+          .activeProfileChanged,
+      ).toBe(false);
+      const stored = await readStore();
+      expect(stored?.["activeProfileId"]).toBe("team");
+      const profiles = stored?.["profiles"] as readonly Record<string, unknown>[];
+      expect(profiles).toHaveLength(2);
+      expect(profiles[1]?.["deploymentMode"]).toBe("solo");
+      expect(profiles[1]?.["serverUrl"]).toBe(server.url);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("uses the explicitly requested Solo agent and rejects a frozen one", async () => {
+    const server = await startMockServer({
+      healthBody: { status: "ok", profile: "solo" },
+      agents: [
+        {
+          agentId: "agent-requested",
+          displayName: "我选中的 Agent",
+          frozenAt: null,
+        },
+      ],
+    });
+    try {
+      const chosen = await execute(
+        [
+          "auth",
+          "login",
+          "--server",
+          server.url,
+          "--agent",
+          "agent-requested",
+          "--json",
+        ],
+        { auth: { env: env() } },
+      );
+      expect(chosen.exitCode, chosen.stderr).toBe(CLI_EXIT.ok);
+      expect(server.agentCreates).toEqual([]);
+      expect(
+        (JSON.parse(chosen.stdout) as { agentId: string }).agentId,
+      ).toBe("agent-requested");
+      const stored = await readStore();
+      const profiles = stored?.["profiles"] as readonly Record<string, unknown>[];
+      expect(profiles[0]?.["agentId"]).toBe("agent-requested");
+    } finally {
+      await server.close();
+    }
+
+    const frozenServer = await startMockServer({
+      healthBody: { status: "ok", profile: "solo" },
+      agents: [
+        {
+          agentId: "agent-frozen",
+          displayName: "被冻结的 Agent",
+          frozenAt: "2026-12-16T00:00:00.000Z",
+        },
+      ],
+    });
+    try {
+      const rejected = await execute(
+        [
+          "auth",
+          "login",
+          "--server",
+          frozenServer.url,
+          "--agent",
+          "agent-frozen",
+        ],
+        { auth: { env: env() } },
+      );
+      expect(rejected.exitCode).toBe(CLI_EXIT.connection);
+      expect(rejected.stderr).toContain("冻结");
+      expect(frozenServer.credentialRequests).toEqual([]);
+      expect(frozenServer.tokenRequests).toEqual([]);
+    } finally {
+      await frozenServer.close();
     }
   });
 

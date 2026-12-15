@@ -164,12 +164,13 @@ interface PmRun {
 async function runPm(
   fixture: SoloFixture,
   args: readonly string[],
+  env: NodeJS.ProcessEnv = fixture.env,
 ): Promise<PmRun> {
   const started = Date.now();
   return await new Promise<PmRun>((resolveRun) => {
     const child = spawn(process.execPath, [PM_BIN, ...args], {
       cwd: fixture.workDir,
-      env: fixture.env,
+      env,
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "";
@@ -383,6 +384,63 @@ describe("solo acceptance (I183)", () => {
     );
     expect(reuse.ms).toBeLessThan(1_000);
     expect(cold.ms).toBeLessThan(15_000);
+  });
+
+  it("logs in to a Solo server through the loopback identity without a browser", async () => {
+    const fixture = await makeFixture();
+    const started = await runPm(fixture, ["solo", "start", "--json"]);
+    expect(started.code, started.stderr).toBe(0);
+    const state = await readState(fixture);
+    const cookie = await openConsole(state.url);
+    const project = await createProject(
+      state.url,
+      cookie,
+      "Solo 登录验收项目",
+      "solo-accept-login-create",
+    );
+    const before = await readCredential(fixture);
+
+    const login = await runPm(
+      fixture,
+      ["auth", "login", "--server", state.url, "--json"],
+      {
+        ...fixture.env,
+        PM_CONNECTION_FILE: join(fixture.stateDir, SOLO_CREDENTIAL_FILE),
+        PM_NO_BROWSER: "1",
+        PM_AUTH_LOGIN_TIMEOUT_MS: "1000",
+      },
+    );
+    expect(login.code, login.stderr).toBe(0);
+    expect(login.stderr).not.toContain("未检测到可用浏览器");
+    const dto = JSON.parse(login.stdout) as {
+      profileId: string;
+      serverUrl: string;
+      agentId: string;
+      projectId: string | null;
+    };
+    expect(dto.profileId).toBe("solo");
+    expect(dto.serverUrl).toBe(state.url);
+    expect(dto.agentId).toBe(before.agentId);
+    expect(dto.projectId).toBeNull();
+
+    // The freshly issued loopback credential is usable for the project the
+    // owner created: it acts as the solo default agent that auto-joined it.
+    const after = await readCredential(fixture);
+    expect(after.agentId).toBe(before.agentId);
+    expect(after.credential).not.toBe(before.credential);
+    const revision = await readRevision(fixture, project);
+    expect(revision.projectId).toBe(project);
+
+    const store = JSON.parse(
+      await readFile(join(fixture.stateDir, SOLO_CREDENTIAL_FILE), "utf8"),
+    ) as {
+      activeProfileId: string;
+      profiles: readonly { id: string; deploymentMode?: string }[];
+    };
+    expect(store.activeProfileId).toBe("solo");
+    expect(
+      store.profiles.find((profile) => profile.id === "solo")?.deploymentMode,
+    ).toBe("solo");
   });
 
   it("creates projects by the owner and writes through the mode-bound MCP runtime", async () => {

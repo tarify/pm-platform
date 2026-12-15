@@ -94,7 +94,7 @@ const USAGE = `pm — PM Platform 本机命令行工具
   pm project resolve [--mode <solo|team>] [--dir <path>] [--json]
                                  报告目录在指定模式解析到的项目（--mode 缺省 team）
   pm auth login --server <url> [--project <id>] [--agent <id>] [--label <text>] [--json]
-                                 浏览器一键授权，凭据写入本机凭据文件
+                                 team 用浏览器授权，Solo 直接本机签发；凭据写入本机凭据文件
   pm connection add --url <url> [--label <text>]
                                  登记远程 PM 服务（仅 https:// 根路径）
   pm connection list             列出已登记的服务连接

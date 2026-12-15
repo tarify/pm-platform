@@ -18,6 +18,10 @@
  * Server-origin policy, the store format and the write lock are not
  * duplicated here: origins come from @pm-platform/plugin-settings and the
  * write from its credential store.
+ *
+ * A target whose `/healthz` reports the Solo profile skips this browser flow:
+ * the loopback owner identity can issue the host credential directly. Team
+ * servers keep the PKCE confirmation below.
  */
 import { createHash, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
@@ -37,6 +41,11 @@ import {
 import { openInDefaultBrowser } from "./browser-open.js";
 import { CLI_EXIT } from "./contract.js";
 import type { CliExitCode } from "./contract.js";
+import {
+  SOLO_CREDENTIAL_LABEL,
+  SoloCommandError,
+  issueSoloLoginCredential,
+} from "./solo.js";
 
 /** The first-party public client this CLI registers as. */
 export const AGENT_AUTHORIZATION_CLIENT_ID = "pm-cli";
@@ -545,6 +554,28 @@ function listenerTimeoutOf(deps: LoginDeps): number {
   return LOGIN_TIMEOUT_SECONDS * 1000;
 }
 
+/** Reads the anonymous health document, or null when it is unavailable. */
+async function readHealth(
+  serverUrl: string,
+  deps: LoginDeps,
+): Promise<Record<string, unknown> | null> {
+  try {
+    const response = await (deps.fetchImpl ?? fetch)(`${serverUrl}/healthz`, {
+      method: "GET",
+      signal: AbortSignal.timeout(1500),
+    });
+    if (!response.ok) {
+      return null;
+    }
+    const body: unknown = await response.json();
+    return typeof body === "object" && body !== null && !Array.isArray(body)
+      ? (body as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Reads the deployment mode of the server this login is talking to.
  *
@@ -562,26 +593,15 @@ async function detectDeploymentMode(
   connections: readonly { readonly profileId: string; readonly active: boolean }[],
   deps: LoginDeps,
 ): Promise<"solo" | "team"> {
-  try {
-    const response = await (deps.fetchImpl ?? fetch)(
-      `${serverUrl}/healthz`,
-      { method: "GET", signal: AbortSignal.timeout(1500) },
-    );
-    if (response.ok) {
-      const body: unknown = await response.json();
-      if (typeof body === "object" && body !== null && !Array.isArray(body)) {
-        const profile = (body as Record<string, unknown>)["profile"];
-        if (profile === "solo") {
-          return "solo";
-        }
-        if (profile === "team" || profile === undefined) {
-          return "team";
-        }
-      }
+  const health = await readHealth(serverUrl, deps);
+  if (health !== null) {
+    const profile = health["profile"];
+    if (profile === "solo") {
+      return "solo";
     }
-  } catch {
-    // Fall through to the local clues below; the credential was already
-    // issued, so an unavailable health endpoint must not discard it.
+    if (profile === "team" || profile === undefined) {
+      return "team";
+    }
   }
   const soloFile = env["PM_SOLO_CREDENTIAL_FILE"];
   const connectionFile = env["PM_CONNECTION_FILE"];
@@ -602,6 +622,89 @@ async function detectDeploymentMode(
     return "solo";
   }
   return "team";
+}
+
+/**
+ * `pm auth login` against a Solo server: issue the host credential directly.
+ *
+ * The Solo Console already treats a credential-less loopback caller as its
+ * single owner, so asking that same owner to approve a browser page adds no
+ * consent. This path uses the loopback owner identity only (the request still
+ * goes through the server's ordinary authorization) and writes the credential
+ * through the same settings facade as the team login.
+ */
+async function runSoloAuthLogin(
+  origin: { readonly serverUrl: string; readonly loopback: boolean },
+  options: LoginOptions,
+  deps: LoginDeps,
+): Promise<LoginResult> {
+  if (!origin.loopback) {
+    throw new LoginError(
+      "LOGIN_SOLO_LOOPBACK_REQUIRED",
+      "单人模式只接受本机回环地址；请使用 http://127.0.0.1:<端口>。",
+      CLI_EXIT.config,
+    );
+  }
+  const env = deps.env ?? process.env;
+  const label = options.label ?? SOLO_CREDENTIAL_LABEL;
+  options.onProgress?.(
+    "检测到单人模式：使用本机回环身份直接签发凭据，无需浏览器授权。",
+  );
+  let issued: Awaited<ReturnType<typeof issueSoloLoginCredential>>;
+  try {
+    issued = await issueSoloLoginCredential({
+      url: origin.serverUrl,
+      label,
+      agentId: options.agentId,
+      ...(deps.fetchImpl === undefined
+        ? {}
+        : { deps: { fetchImpl: deps.fetchImpl } }),
+    });
+  } catch (error) {
+    if (error instanceof SoloCommandError) {
+      throw new LoginError(
+        "LOGIN_SOLO_FAILED",
+        error.message,
+        CLI_EXIT.connection,
+      );
+    }
+    throw new LoginError(
+      "LOGIN_SOLO_FAILED",
+      `单人模式本机授权失败：${
+        error instanceof Error ? error.message : "未知错误"
+      }`,
+      CLI_EXIT.connection,
+    );
+  }
+  const activeBefore =
+    listConnections(env).find((connection) => connection.active)?.profileId ??
+    null;
+  const stored = await upsertConnectionCredential(env, {
+    serverUrl: origin.serverUrl,
+    credential: issued.credential,
+    agentId: issued.agentId,
+    agentLabel: `${AGENT_ROSTER_PREFIX}${issued.agentId}`,
+    label,
+    projectId: options.projectId,
+    projectName: null,
+    // A Solo login must never move a team store's active route. An empty
+    // store still becomes active inside upsertConnectionCredential itself.
+    makeActive: false,
+    deploymentMode: "solo",
+  });
+  const activeAfter =
+    listConnections(env).find((connection) => connection.active)?.profileId ??
+    null;
+  return {
+    profileId: stored.profileId,
+    serverUrl: origin.serverUrl,
+    agentId: issued.agentId,
+    projectId: options.projectId,
+    expiresAt: issued.expiresAt,
+    label: stored.label,
+    activeProfileChanged: activeBefore !== activeAfter,
+    approvedRemoteOrigin: false,
+  };
 }
 
 /** True when the credential store has no profile to keep active. */
@@ -646,6 +749,12 @@ export async function runAuthLogin(
       throw new LoginError(error.reason, error.message, CLI_EXIT.usage);
     }
     throw error;
+  }
+
+  // A Solo server has no browser confirmation to ask for: the loopback owner
+  // identity issues the same host credential directly.
+  if ((await readHealth(origin.serverUrl, deps))?.["profile"] === "solo") {
+    return await runSoloAuthLogin(origin, options, deps);
   }
 
   const pkce = createLoginPkce();
@@ -816,7 +925,7 @@ export function loginDto(result: LoginResult): Record<string, unknown> {
 /** The human document of a successful login. */
 export function formatLoginResult(result: LoginResult): string {
   const lines = [
-    "PM 浏览器授权完成",
+    "PM 授权完成",
     `连接 profile：${result.profileId}（${result.label}）`,
     `服务地址：${result.serverUrl}`,
     `Agent：${result.agentId}`,
@@ -824,7 +933,7 @@ export function formatLoginResult(result: LoginResult): string {
     `凭据到期：${result.expiresAt ?? "由服务端决定"}`,
     result.activeProfileChanged
       ? "已设为当前生效的凭据 profile。"
-      : "未改动团队模式当前生效的凭据 profile（单人模式凭据文件）。",
+      : "未改动当前生效的凭据 profile。",
     "凭据已写入本机凭据文件，未在终端回显。",
   ];
   return `${lines.join("\n")}\n`;
